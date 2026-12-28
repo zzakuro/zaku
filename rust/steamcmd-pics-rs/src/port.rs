@@ -6,24 +6,154 @@
 #![forbid(unsafe_code)]
 
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 use serde_json::{Map, Value};
 
 const CLIENT_MODULES: [&str; 3] = ["steam", "eventemitter", "gevent"];
+pub const DEFAULT_TIMEOUT: f64 = 60.0;
 
 static FIND_SPEC: OnceLock<fn(&str) -> bool> = OnceLock::new();
+static NATIVE_ENABLED: AtomicBool = AtomicBool::new(false);
 
 /// Install the `importlib.util.find_spec` checker used by `available`.
 pub fn set_finder(finder: fn(&str) -> bool) {
     let _ = FIND_SPEC.set(finder);
 }
 
+/// Turn the native PICS client on for `available` and `fetch_text`.
+///
+/// The Python route was only present when the optional `steam` package was
+/// installed. The native route has no package to check, so the app enables it
+/// explicitly; when it is off, `available` keeps the old finder answer and
+/// `fetch` reports `PicsUnavailable`.
+pub fn enable_native(enabled: bool) {
+    NATIVE_ENABLED.store(enabled, Ordering::SeqCst);
+}
+
 /// Port of `available` (`steamcmd_pics.py:72`).
 pub fn available() -> Result<bool, String> {
+    if NATIVE_ENABLED.load(Ordering::SeqCst) {
+        return Ok(true);
+    }
     let finder = FIND_SPEC.get().copied();
     Ok(CLIENT_MODULES
         .iter()
         .all(|name| finder.is_some_and(|find| find(name))))
+}
+
+/// `PicsUnavailable` / `PicsRefused` / `ValueError`, kept apart like the source.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PicsError {
+    /// The `steam` package is not installed (or the native client is off).
+    Unavailable(String),
+    /// PICS answered, but not with app info for that id.
+    Refused(String),
+    /// `ValueError` for a bad app id.
+    Value(String),
+}
+
+impl PicsError {
+    pub fn message(&self) -> &str {
+        match self {
+            Self::Unavailable(message) | Self::Refused(message) | Self::Value(message) => message,
+        }
+    }
+}
+
+impl std::fmt::Display for PicsError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.message())
+    }
+}
+
+impl std::error::Error for PicsError {}
+
+const UNAVAILABLE_MESSAGE: &str = "PICS needs the `steam` client: pip install \"steam[client]\" (a bare `pip install steam` omits steam)";
+
+fn native_fetch_text(appid: i64, timeout: f64) -> Result<String, PicsError> {
+    match pics_rs::fetch_text_blocking_with_timeout(
+        appid,
+        Duration::from_secs_f64(timeout.max(0.0)),
+    ) {
+        Ok(text) => Ok(text),
+        Err(pics_rs::PicsError::InvalidAppId(id)) => {
+            Err(PicsError::Value(format!("{id} is not an app id")))
+        }
+        Err(pics_rs::PicsError::Refused(message)) => Err(PicsError::Refused(message)),
+    }
+}
+
+/// Port of `fetch_text` (`steamcmd_pics.py:196`) with an injectable transport.
+///
+/// `transport` stands in for the anonymous CM exchange: tests pass a fake that
+/// returns fixture VDF text and never touches the network.
+pub fn fetch_text_with<F>(appid: i64, timeout: f64, transport: F) -> Result<String, PicsError>
+where
+    F: FnOnce(i64, f64) -> Result<String, PicsError>,
+{
+    if appid <= 0 {
+        return Err(PicsError::Value(format!("{appid} is not an app id")));
+    }
+    transport(appid, timeout)
+}
+
+/// Port of `fetch_text` (`steamcmd_pics.py:196`).
+pub fn fetch_text(appid: i64, timeout: f64) -> Result<String, PicsError> {
+    fetch_text_with(appid, timeout, |id, limit| {
+        if !NATIVE_ENABLED.load(Ordering::SeqCst) {
+            return Err(PicsError::Unavailable(UNAVAILABLE_MESSAGE.to_string()));
+        }
+        native_fetch_text(id, limit)
+    })
+}
+
+/// Port of `fetch` (`steamcmd_pics.py:225`) through `parse_app_info_print` with
+/// an injectable transport.
+pub fn fetch_with<F>(appid: i64, timeout: f64, transport: F) -> Result<Value, PicsError>
+where
+    F: FnOnce(i64, f64) -> Result<String, PicsError>,
+{
+    let text = fetch_text_with(appid, timeout, transport)?;
+    let blocks = appinfo_rs::port::vdf_loads_blocks(&text).map_err(|_| {
+        PicsError::Refused(format!(
+            "PICS answered for {appid} but the answer did not parse as app info."
+        ))
+    })?;
+    let parsed = appinfo_rs::port::parse_app_info_print(Some(blocks), appid).map_err(|_| {
+        PicsError::Refused(format!(
+            "PICS answered for {appid} but the answer did not parse as app info."
+        ))
+    })?;
+    let Some(mut info) = parsed else {
+        return Err(PicsError::Refused(format!(
+            "PICS answered for {appid} but the answer did not parse as app info."
+        )));
+    };
+    if let Some(object) = info.as_object_mut()
+        && object.get("$object").and_then(Value::as_str) == Some("AppInfo")
+        && let Some(Value::Object(attrs)) = object.get_mut("attrs")
+    {
+        attrs.insert(
+            "source".to_string(),
+            Value::String("pics (anonymous)".to_string()),
+        );
+    }
+    Ok(info)
+}
+
+/// Port of `fetch` (`steamcmd_pics.py:225`).
+pub fn fetch(appid: i64, timeout: f64) -> Result<Value, PicsError> {
+    fetch_with(appid, timeout, |id, limit| {
+        if id <= 0 {
+            return Err(PicsError::Value(format!("{id} is not an app id")));
+        }
+        if !NATIVE_ENABLED.load(Ordering::SeqCst) {
+            return Err(PicsError::Unavailable(UNAVAILABLE_MESSAGE.to_string()));
+        }
+        native_fetch_text(id, limit)
+    })
 }
 
 /// Python's `isinstance(value, Mapping)` as represented by pyconv.
@@ -439,4 +569,79 @@ pub fn render(body: serde_json::Value, appid: i64) -> Result<String, String> {
     render_entries(&mut lines, &entries, 1)?;
     lines.push("}".to_string());
     Ok(format!("{}\n", lines.join("\n")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const FIXTURE: &str = "AppID 658620 \"Test App\"\n{\n\t\"common\"\n\t{\n\t\t\"name\"\t\t\"Test App\"\n\t\t\"type\"\t\t\"Game\"\n\t}\n\t\"depots\"\n\t{\n\t\t\"658621\"\n\t\t{\n\t\t\t\"manifests\"\n\t\t\t{\n\t\t\t\t\"public\"\n\t\t\t\t{\n\t\t\t\t\t\"gid\"\t\t\"12345\"\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t}\n}\n";
+
+    #[test]
+    fn fetch_text_rejects_a_bad_app_id() {
+        let err = fetch_text_with(0, 60.0, |_, _| Ok(String::new())).unwrap_err();
+        assert_eq!(err.message(), "0 is not an app id");
+    }
+
+    #[test]
+    fn fetch_text_uses_the_injected_transport() {
+        let text = fetch_text_with(658620, 60.0, |appid, timeout| {
+            assert_eq!(appid, 658620);
+            assert_eq!(timeout, 60.0);
+            Ok(FIXTURE.to_string())
+        })
+        .unwrap();
+        assert!(text.contains("Test App"));
+    }
+
+    #[test]
+    fn fetch_text_refuses_when_the_native_client_is_off() {
+        enable_native(false);
+        let err = fetch_text(658620, 60.0).unwrap_err();
+        assert!(matches!(err, PicsError::Unavailable(_)));
+        assert!(err.message().contains("pip install \"steam[client]\""));
+    }
+
+    #[test]
+    fn fetch_parses_and_marks_the_source() {
+        let info = fetch_with(658620, 60.0, |_, _| Ok(FIXTURE.to_string())).unwrap();
+        let attrs = info
+            .as_object()
+            .and_then(|o| o.get("attrs"))
+            .and_then(Value::as_object)
+            .unwrap();
+        assert_eq!(attrs.get("name").and_then(Value::as_str), Some("Test App"));
+        assert_eq!(
+            attrs.get("source").and_then(Value::as_str),
+            Some("pics (anonymous)")
+        );
+        assert_eq!(
+            attrs.get("depots").and_then(Value::as_array).map(Vec::len),
+            Some(1)
+        );
+    }
+
+    #[test]
+    fn fetch_refuses_an_unparseable_answer() {
+        let err = fetch_with(658620, 60.0, |_, _| Ok("not vdf".to_string())).unwrap_err();
+        assert!(matches!(err, PicsError::Refused(_)));
+        assert_eq!(
+            err.message(),
+            "PICS answered for 658620 but the answer did not parse as app info."
+        );
+    }
+
+    #[test]
+    fn fetch_propagates_a_transport_refusal() {
+        let err = fetch_with(658620, 60.0, |_, _| {
+            Err(PicsError::Refused(
+                "PICS returned no app info for 658620. If the app id is right, this is usually a title whose metadata is not public.".to_string(),
+            ))
+        })
+        .unwrap_err();
+        assert!(
+            err.message()
+                .starts_with("PICS returned no app info for 658620")
+        );
+    }
 }
