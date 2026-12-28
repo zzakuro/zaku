@@ -96,7 +96,7 @@ pub fn list_providers() -> Result<Vec<Value>, String> {
 }
 
 /// `fixauth.ryuu_key()`: `ZY_RYUU_KEY`, then the stored file.
-fn ryuu_key() -> String {
+pub(crate) fn ryuu_key() -> String {
     let from_env = env_key(RYUU_KEY_ENV);
     if !from_env.is_empty() {
         return from_env;
@@ -105,7 +105,7 @@ fn ryuu_key() -> String {
 }
 
 /// `fixauth.hubcap_key()`: `ZY_HUBCAP_KEY`, then the stored file.
-fn hubcap_key() -> String {
+pub(crate) fn hubcap_key() -> String {
     let from_env = env_key(HUBCAP_KEY_ENV);
     if !from_env.is_empty() {
         return from_env;
