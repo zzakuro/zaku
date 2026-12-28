@@ -84,10 +84,10 @@ pub fn unrecognized_args(args: &[String]) -> ExitCode {
 
 /// A subcommand parser's `argparse` error line, with its own usage block.
 pub fn argument_error(command: &str, message: &str) -> ExitCode {
-    let help = crate::help_text::subcommand(command).unwrap_or("");
+    let help = crate::help_text::subcommand(command).unwrap_or_default();
     err_line(&format!(
         "{}\nzaku {command}: error: {message}",
-        usage_block(help)
+        usage_block(&help)
     ));
     ExitCode::from(2)
 }

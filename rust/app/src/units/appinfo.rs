@@ -66,7 +66,7 @@ fn install_logger(quiet: bool) {
 pub(super) fn help_for(command: &str) -> ExitCode {
     match crate::help_text::subcommand(command) {
         Some(text) => {
-            out_text(text);
+            out_text(&text);
             ExitCode::SUCCESS
         }
         None => ExitCode::SUCCESS,
@@ -75,7 +75,7 @@ pub(super) fn help_for(command: &str) -> ExitCode {
 
 /// Python `argparse` error: the usage block, then `<prog>: error: <message>`, exit 2.
 pub(super) fn arg_error(command: &str, message: &str) -> ExitCode {
-    let help = crate::help_text::subcommand(command).unwrap_or("");
+    let help = crate::help_text::subcommand(command).unwrap_or_default();
     let usage = help.split("\n\n").next().unwrap_or("");
     let mut body = usage.to_string();
     if !body.is_empty() {

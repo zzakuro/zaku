@@ -1,153 +1,1770 @@
 //! Byte-identical `--help` text for each subcommand, as printed at 80 columns.
 //!
-//! The original CLI builds these with argparse, whose wrapping and column
-//! alignment differ from clap. The Rust front door carries the same text.
-//! `TOP` is the root parser text (`zaku`, `zaku --help`, and no arguments).
+//! Generated from the Python original with `HOME=rec-home` and `COLUMNS=80`.
+//! `{ROOT}` stands for the runtime default download root (`~/zakuro-depots`);
+//! `render` substitutes it and wraps the line the way argparse does.
 
-pub const TOP: &str = "usage: zaku [-h] [--version] [--config CONFIG] COMMAND ...\n\nDownload Steam depot contents by app id or manifest.\n\npositional arguments:\n  COMMAND\n    info           show depots and manifests\n    search         find an app id from a game name\n    probe          work out which app a folder is\n    owned          list installed apps\n    harvest        dump installed manifests as JSON\n    licenses       what the logged-in account holds\n    depots         fetch specific depot manifests (DepotDownloader)\n    app            fetch what the licence points at (SteamCMD)\n    verify         re-check a downloaded depot\n    batch          run a list of apps through the queue\n    describe       read a .lua or .manifest and print its plan\n    luatools       download a LuaTools package (a .zip, a folder, a .lua or a\n                   .manifest), one process per depot\n    get            app id -> depot contents on disk\n    getraw         explicit depot:manifest pairs -> contents on disk, no lua\n                   or package needed\n    plan           print what `get` would do, and stop\n    auto           download, patch and fix, in that order, for one app\n    provider       list manifest sources and their state\n    entitlement    the entitlement component: install, report, remove\n    fixes          what fixes exist for a title or a tag (read-only, needs no\n                   account)\n    auth           the credentials the fix sources need: status, store one,\n                   remove one\n    fixapply       drop a fix's files into a game directory. One-way, and\n                   recorded\n    onlinefix      install a prebuilt online fix from online-fix.me: search,\n                   download, unpack, and put it in a game folder\n    csrin          browse cs.rin.ru: search threads, read one, and queue its\n                   attachments and mirrors\n    download       fetch URLs with aria2, Surge or the built-in engine: a\n                   queue, resumed, one failure never stopping the rest\n    tools          install or report on tools\n    library        what this machine has fetched\n    config         where this tool reads its settings from\n    upload         send a file to one or more public file hosts\n    archive        pack a patched game folder into an archive\n    web            serve the browser interface on loopback\n    tui            the same front end in a terminal, with no browser\n    scan           report what a game needs, and change nothing\n    fix            act on what `zaku prep` detected, or undo it\n    crack          package a patched game as a zip: the patch, not the 3.65 GB\n    autopatch      put gbe_fork in a game and say whether it worked. `zaku\n                   fix` is the one that unpacks SteamStub, loads the client\n                   through a proxy, or undoes\n\noptions:\n  -h, --help       show this help message and exit\n  --version        show program's version number and exit\n  --config CONFIG  JSON file of defaults. Searched for when not given:\n                   ZAKURO_CONFIG, then the platform config home (see `zaku\n                   config`), then .[..]config.json. Command-line flags always\n                   win.\n\nDownloads only what the logged-in account is entitled to. Credentials come\nfrom --steam-user[..]--steam-pass, ZC_STEAM_USER[..]ZC_STEAM_PASS, or\n~[..].steam[..]credentials -- never from the config file.\n";
+pub const TOP: &str = r####"usage: zaku [-h] [--version] [--config CONFIG] COMMAND ...
+
+Download Steam depot contents by app id or manifest.
+
+positional arguments:
+  COMMAND
+    info           show depots and manifests
+    search         find an app id from a game name
+    probe          work out which app a folder is
+    owned          list installed apps
+    harvest        dump installed manifests as JSON
+    licenses       what the logged-in account holds
+    depots         fetch specific depot manifests (DepotDownloader)
+    app            fetch what the licence points at (SteamCMD)
+    verify         re-check a downloaded depot
+    batch          run a list of apps through the queue
+    describe       read a .lua or .manifest and print its plan
+    luatools       download a LuaTools package (a .zip, a folder, a .lua or a
+                   .manifest), one process per depot
+    get            app id -> depot contents on disk
+    getraw         explicit depot:manifest pairs -> contents on disk, no lua
+                   or package needed
+    plan           print what `get` would do, and stop
+    auto           download, patch and fix, in that order, for one app
+    provider       list manifest sources and their state
+    entitlement    the entitlement component: install, report, remove
+    fixes          what fixes exist for a title or a tag (read-only, needs no
+                   account)
+    auth           the credentials the fix sources need: status, store one,
+                   remove one
+    fixapply       drop a fix's files into a game directory. One-way, and
+                   recorded
+    onlinefix      install a prebuilt online fix from online-fix.me: search,
+                   download, unpack, and put it in a game folder
+    csrin          browse cs.rin.ru: search threads, read one, and queue its
+                   attachments and mirrors
+    download       fetch URLs with aria2, Surge or the built-in engine: a
+                   queue, resumed, one failure never stopping the rest
+    tools          install or report on tools
+    library        what this machine has fetched
+    config         where this tool reads its settings from
+    upload         send a file to one or more public file hosts
+    archive        pack a patched game folder into an archive
+    web            serve the browser interface on loopback
+    tui            the same front end in a terminal, with no browser
+    scan           report what a game needs, and change nothing
+    fix            act on what `zaku prep` detected, or undo it
+    crack          package a patched game as a zip: the patch, not the 3.65 GB
+    autopatch      put gbe_fork in a game and say whether it worked. `zaku
+                   fix` is the one that unpacks SteamStub, loads the client
+                   through a proxy, or undoes
+
+options:
+  -h, --help       show this help message and exit
+  --version        show program's version number and exit
+  --config CONFIG  JSON file of defaults. Searched for when not given:
+                   ZAKURO_CONFIG, then the platform config home (see `zaku
+                   config`), then ./config.json. Command-line flags always
+                   win.
+
+Downloads only what the logged-in account is entitled to. Credentials come
+from --steam-user/--steam-pass, ZC_STEAM_USER/ZC_STEAM_PASS, or
+~/.steam/credentials -- never from the config file.
+"####;
 
 pub const SUBCOMMANDS: &[(&str, &str)] = &[
     (
         "app",
-        "usage: zaku app [-h] [--folder FOLDER] [--branch BRANCH] [--out OUT]\n                [--include-shared] [--validate] [--dry-run]\n                [--steam-user STEAM_USER] [--steam-pass STEAM_PASS]\n                [--steamcmd STEAMCMD] [--depotdownloader DEPOTDOWNLOADER]\n                [--steam-home STEAM_HOME] [--json] [--quiet]\n                [--max-running MAX_RUNNING]\n                [app]\n\npositional arguments:\n  app                   an app id, or a game name to look up\n\noptions:\n  -h, --help            show this help message and exit\n  --folder FOLDER       a directory the game is installed in; proved from\n                        rather than searched for\n  --branch BRANCH       branch to fetch (default: public)\n  --out OUT             where downloads go (default: rec-home[..]zakuro-depots)\n  --include-shared      also fetch shared config depots (ids under 1000),\n                        which are not needed to run the game\n  --validate            re-check every file against its manifest (slow)\n  --dry-run             work out the plan and stop\n  --steam-user STEAM_USER\n                        Steam username; blank means anonymous\n  --steam-pass STEAM_PASS\n                        Steam password; leave blank to let Steam Guard prompt\n  --steamcmd STEAMCMD   path to steamcmd\n  --depotdownloader DEPOTDOWNLOADER\n                        path to DepotDownloader\n  --steam-home STEAM_HOME\n                        where steamcmd keeps its own library metadata\n  --json                machine-readable result on stdout; everything else\n                        stays on stderr\n  --quiet               less output\n  --max-running MAX_RUNNING\n                        how many downloads at once (default: 2)\n",
+        r####"usage: zaku app [-h] [--folder FOLDER] [--branch BRANCH] [--out OUT]
+                [--include-shared] [--validate] [--dry-run]
+                [--steam-user STEAM_USER] [--steam-pass STEAM_PASS]
+                [--steamcmd STEAMCMD] [--depotdownloader DEPOTDOWNLOADER]
+                [--steam-home STEAM_HOME] [--json] [--quiet]
+                [--max-running MAX_RUNNING]
+                [app]
+
+positional arguments:
+  app                   an app id, or a game name to look up
+
+options:
+  -h, --help            show this help message and exit
+  --folder FOLDER       a directory the game is installed in; proved from
+                        rather than searched for
+  --branch BRANCH       branch to fetch (default: public)
+  --out OUT             where downloads go (default: {ROOT})
+  --include-shared      also fetch shared config depots (ids under 1000),
+                        which are not needed to run the game
+  --validate            re-check every file against its manifest (slow)
+  --dry-run             work out the plan and stop
+  --steam-user STEAM_USER
+                        Steam username; blank means anonymous
+  --steam-pass STEAM_PASS
+                        Steam password; leave blank to let Steam Guard prompt
+  --steamcmd STEAMCMD   path to steamcmd
+  --depotdownloader DEPOTDOWNLOADER
+                        path to DepotDownloader
+  --steam-home STEAM_HOME
+                        where steamcmd keeps its own library metadata
+  --json                machine-readable result on stdout; everything else
+                        stays on stderr
+  --quiet               less output
+  --max-running MAX_RUNNING
+                        how many downloads at once (default: 2)
+"####,
     ),
     (
         "archive",
-        "usage: zaku archive [-h] [--json] [--quiet] [--max-running MAX_RUNNING]\n                    [--zip PATH] [--format {,7z,rar}] [--add PATH] [--tag TAG]\n                    [--tools] [--upload HOSTS] [--upload-token TOKEN]\n                    [--dry-run]\n                    [game ...]\n\npositional arguments:\n  game                  one or more game directories that have been patched\n\noptions:\n  -h, --help            show this help message and exit\n  --json                machine-readable result on stdout; everything else\n                        stays on stderr\n  --quiet               less output\n  --max-running MAX_RUNNING\n                        how many downloads at once (default: 2)\n  --zip PATH            where to write the archive (default: `<Game Name>\n                        [ZAKURO].<ext>` beside the game)\n  --format {,7z,rar}    which archiver to use. A filter, not a hint: asking\n                        for one that is not installed is refused rather than\n                        silently using the other. Default: 7-Zip, then WinRAR\n  --add PATH            a file or folder to copy into the game folder before\n                        packing, so it travels inside the archive. Repeat it,\n                        up to 5 times. The copies stay in the folder\n                        afterwards, so a second run is a no-op.\n  --tag TAG             the tag on the default name, replacing the [ZAKURO] in\n                        `<Game Name> [ZAKURO].<ext>`. Ignored when --zip names\n                        the output.\n  --tools               list the archivers and whether they are installed\n  --upload HOSTS        send the archive once it is packed: a comma-separated\n                        list, or `all` for every host. Same uploader as `zaku\n                        upload`, so the same limits and refusals\n  --upload-token TOKEN  login token for the upload; $ZAKU_UPLOAD_TOKEN\n                        otherwise\n  --dry-run             say what would be packed and where, and stop\n",
+        r####"usage: zaku archive [-h] [--json] [--quiet] [--max-running MAX_RUNNING]
+                    [--zip PATH] [--format {,7z,rar}] [--add PATH] [--tag TAG]
+                    [--tools] [--upload HOSTS] [--upload-token TOKEN]
+                    [--dry-run]
+                    [game ...]
+
+positional arguments:
+  game                  one or more game directories that have been patched
+
+options:
+  -h, --help            show this help message and exit
+  --json                machine-readable result on stdout; everything else
+                        stays on stderr
+  --quiet               less output
+  --max-running MAX_RUNNING
+                        how many downloads at once (default: 2)
+  --zip PATH            where to write the archive (default: `<Game Name>
+                        [ZAKURO].<ext>` beside the game)
+  --format {,7z,rar}    which archiver to use. A filter, not a hint: asking
+                        for one that is not installed is refused rather than
+                        silently using the other. Default: 7-Zip, then WinRAR
+  --add PATH            a file or folder to copy into the game folder before
+                        packing, so it travels inside the archive. Repeat it,
+                        up to 5 times. The copies stay in the folder
+                        afterwards, so a second run is a no-op.
+  --tag TAG             the tag on the default name, replacing the [ZAKURO] in
+                        `<Game Name> [ZAKURO].<ext>`. Ignored when --zip names
+                        the output.
+  --tools               list the archivers and whether they are installed
+  --upload HOSTS        send the archive once it is packed: a comma-separated
+                        list, or `all` for every host. Same uploader as `zaku
+                        upload`, so the same limits and refusals
+  --upload-token TOKEN  login token for the upload; $ZAKU_UPLOAD_TOKEN
+                        otherwise
+  --dry-run             say what would be packed and where, and stop
+"####,
     ),
     (
         "auth",
-        "usage: zaku auth [-h] [--cookie VALUE] [--key KEY] [--code CODE]\n                 [--token TOKEN] [--service NAME] [--json]\n                 [{status,ryuu,luatools,csrin,logout}]\n\npositional arguments:\n  {status,ryuu,luatools,csrin,logout}\n\noptions:\n  -h, --help            show this help message and exit\n  --cookie VALUE        the session cookie to store, for `zaku auth ryuu`.\n                        Never echoed back\n  --key KEY             an API key to store, for `zaku auth ryuu --key`. Sent\n                        as X-Auth-Key for a fix archive; the cookie is the\n                        credential proven to work there. Never echoed back\n  --code CODE           the 6-character code `[..]login` gives you, for `zaku\n                        auth luatools`. Single-use and valid for five minutes;\n                        exchanging it stores a session that renews itself.\n                        Never echoed back\n  --token TOKEN         a lua.tools access token you already have, for `zaku\n                        auth luatools --token`. Stored beside the session and\n                        used until the service refuses it -- it carries no\n                        refresh token, which is the difference between this\n                        and `--code`. Never echoed back\n  --service NAME        with `logout`, remove only this service's credential.\n                        Omitted removes every stored credential, including the\n                        upload token, which no service name covers\n  --json\n",
+        r####"usage: zaku auth [-h] [--cookie VALUE] [--key KEY] [--code CODE]
+                 [--token TOKEN] [--service NAME] [--json]
+                 [{status,ryuu,luatools,csrin,logout}]
+
+positional arguments:
+  {status,ryuu,luatools,csrin,logout}
+
+options:
+  -h, --help            show this help message and exit
+  --cookie VALUE        the session cookie to store, for `zaku auth ryuu`.
+                        Never echoed back
+  --key KEY             an API key to store, for `zaku auth ryuu --key`. Sent
+                        as X-Auth-Key for a fix archive; the cookie is the
+                        credential proven to work there. Never echoed back
+  --code CODE           the 6-character code `/login` gives you, for `zaku
+                        auth luatools`. Single-use and valid for five minutes;
+                        exchanging it stores a session that renews itself.
+                        Never echoed back
+  --token TOKEN         a lua.tools access token you already have, for `zaku
+                        auth luatools --token`. Stored beside the session and
+                        used until the service refuses it -- it carries no
+                        refresh token, which is the difference between this
+                        and `--code`. Never echoed back
+  --service NAME        with `logout`, remove only this service's credential.
+                        Omitted removes every stored credential, including the
+                        upload token, which no service name covers
+  --json
+"####,
     ),
     (
         "auto",
-        "usage: zaku auto [-h] [--manifest-source {mirror,archive,cdn,auto}]\n                 [--provider PROVIDER] [--out OUT] [--allow-in-steam-library]\n                 [--os {windows,linux,macos}] [--branch BRANCH]\n                 [--emit {files,library}] [--only ONLY] [--exclude EXCLUDE]\n                 [--include-language] [--depotkey HEX] [--keys-file PATH]\n                 [--allow-suspect-key] [--no-config-vdf] [--no-keydb]\n                 [--no-manifesthub] [--entitlement {auto,on,off}] [--app-info]\n                 [--steam-root STEAM_ROOT] [--library LIBRARY]\n                 [--connections CONNECTIONS] [--depotdownloader PATH]\n                 [--max-threads N] [--username USERNAME] [--password PASSWORD]\n                 [--log-run] [--no-validate] [--keep-going] [--dry-run]\n                 [--json] [--quiet] [--cellid CELLID] [--lancache]\n                 [--max-downloads N] [--api-emulator] [--steamless]\n                 [--game-fixes]\n                 [app]\n\npositional arguments:\n  app                   an app id, or a game name to look up\n\noptions:\n  -h, --help            show this help message and exit\n  --manifest-source {mirror,archive,cdn,auto}\n                        where to fetch a manifest the package does not carry:\n                        'mirror' (one HTTPS GET, no fallback), 'archive' (the\n                        Internet Archive's snapshot of ManifestHub -- a second\n                        host with no key, keyed by app id), 'cdn' (a request\n                        code from a third-party service, then the manifest\n                        from Valve's own content host), or 'auto' (the default\n                        -- the mirror, then the archive, then the content\n                        host, and each later one only when the one before it\n                        said it did not have that build rather than that it\n                        could not answer)\n  --provider PROVIDER   ryuu, hubcap, local, or a path to a package directory\n                        [..] .zip [..] .lua (default: the first configured of ryuu\n                        then hubcap)\n  --out OUT             where downloads go (default: rec-home[..]zakuro-depots)\n  --allow-in-steam-library\n                        allow --out inside a directory that has a steamapps[..].\n                        Nothing is ever written inside steamapps[..] -- a\n                        download lands in <out>[..]<installdir> -- but Steam and\n                        the disk will disagree about what the library\n                        contains, so this is opt-in\n  --os {windows,linux,macos}\n                        which platform's content to fetch (default: windows,\n                        so a Linux host can fetch Windows builds)\n  --branch BRANCH       branch to fetch (default: public)\n  --emit {files,library}\n                        files: depot contents only. library: also write an\n                        appmanifest and register it in a Steam library\n                        (default: files)\n  --only ONLY           comma-separated depot ids to fetch\n  --exclude EXCLUDE     comma-separated depot ids to skip\n  --include-language    also fetch language depots\n  --depotkey HEX        a 64-hex depot key, for a package whose lua carries\n                        none\n  --keys-file PATH      a key.vdf of 'depot;key' lines\n  --allow-suspect-key   use a key from the community database even though it\n                        cannot be told apart from a content hash\n  --no-config-vdf       do not read depot keys from Steam's config.vdf\n  --no-keydb            do not read the community key database\n  --no-manifesthub      do not cross-check community keys against ManifestHub.\n                        By default a pool key that ManifestHub also publishes\n                        is usable without --allow-suspect-key; a disagreement\n                        keeps the pool value and stays suspect\n  --entitlement {auto,on,off}\n                        consult the Steam install for a depot key this package\n                        does not carry. off (the default): never. auto: use\n                        the component if it is already installed. on: install\n                        it first, which writes a lua into the Steam install\n  --app-info            ask Steam for the app's depot metadata. Buys depot\n                        names and oslist, which platform filtering otherwise\n                        has to guess at, at the cost of a round trip and a\n                        working steamcmd\n  --steam-root STEAM_ROOT\n                        the Steam install to write the lua into\n  --library LIBRARY     a Steam library root for --emit library\n  --connections CONNECTIONS\n                        concurrent chunk downloads per depot. This and --max-\n                        threads are the same knob: both reach\n                        DepotDownloaderMod's -max-downloads, and --max-threads\n                        wins if both are given. Omit both to leave the tool's\n                        own default alone\n  --depotdownloader PATH\n                        a DepotDownloaderMod executable, for a second install\n                        or a build this did not download. One process is\n                        started per depot: its -manifestfile takes a single\n                        manifest, so depots cannot be batched into one process\n  --max-threads N       DepotDownloaderMod's own thread count; 0 leaves its\n                        default alone\n  --username USERNAME   Steam account to authenticate with. Omit to use the\n                        credentials already on this machine\n  --password PASSWORD   Steam password. Prefer ZC_STEAM_PASS or\n                        ~[..].steam[..]credentials: a flag is visible to every\n                        process on the box\n  --log-run             append one JSONL line per depot to\n                        <out>[..].zaku[..]logs[..]<appid>-<time>.jsonl. Records which\n                        depots and builds were fetched; never records key\n                        values\n  --no-validate         trust a file of the right size without re-hashing it.\n                        Faster on a resume, and wrong on a partial one: depot\n                        files are preallocated, so size proves nothing\n  --keep-going          carry on with the next depot after one fails\n  --dry-run             print the plan and stop\n  --json                machine-readable result on stdout; everything else\n                        stays on stderr\n  --quiet               less output\n  --cellid CELLID       CDN cell to fetch from. Omit for the one Steam\n                        suggests; set it to pick a nearer edge, which is the\n                        one download setting that can change the speed\n                        materially on a fast line\n  --lancache            use a LAN cache if one is configured. No effect on a\n                        first fetch -- it only has something to serve on a re-\n                        download\n  --max-downloads N     same knob as --max-threads, under the name the flag\n                        has on the binary. Whichever is given, this command\n                        says which it used\n  --api-emulator        with the download: deploy gbe_fork for the Steamworks\n                        API\n  --steamless           with the download: remove SteamStub packing with\n                        Steamless\n  --game-fixes          after the patch, apply this title's published fix if\n                        it has one. Needs a Ryuu credential, and is a note\n                        rather than a failure when one is not stored\n",
+        r####"usage: zaku auto [-h] [--manifest-source {mirror,archive,cdn,auto}]
+                 [--provider PROVIDER] [--out OUT] [--allow-in-steam-library]
+                 [--os {windows,linux,macos}] [--branch BRANCH]
+                 [--emit {files,library}] [--only ONLY] [--exclude EXCLUDE]
+                 [--include-language] [--depotkey HEX] [--keys-file PATH]
+                 [--allow-suspect-key] [--no-config-vdf] [--no-keydb]
+                 [--no-manifesthub] [--entitlement {auto,on,off}] [--app-info]
+                 [--steam-root STEAM_ROOT] [--library LIBRARY]
+                 [--connections CONNECTIONS] [--depotdownloader PATH]
+                 [--max-threads N] [--username USERNAME] [--password PASSWORD]
+                 [--log-run] [--no-validate] [--keep-going] [--dry-run]
+                 [--json] [--quiet] [--cellid CELLID] [--lancache]
+                 [--max-downloads N] [--api-emulator] [--steamless]
+                 [--game-fixes]
+                 [app]
+
+positional arguments:
+  app                   an app id, or a game name to look up
+
+options:
+  -h, --help            show this help message and exit
+  --manifest-source {mirror,archive,cdn,auto}
+                        where to fetch a manifest the package does not carry:
+                        'mirror' (one HTTPS GET, no fallback), 'archive' (the
+                        Internet Archive's snapshot of ManifestHub -- a second
+                        host with no key, keyed by app id), 'cdn' (a request
+                        code from a third-party service, then the manifest
+                        from Valve's own content host), or 'auto' (the default
+                        -- the mirror, then the archive, then the content
+                        host, and each later one only when the one before it
+                        said it did not have that build rather than that it
+                        could not answer)
+  --provider PROVIDER   ryuu, hubcap, local, or a path to a package directory
+                        / .zip / .lua (default: the first configured of ryuu
+                        then hubcap)
+  --out OUT             where downloads go (default: {ROOT})
+  --allow-in-steam-library
+                        allow --out inside a directory that has a steamapps/.
+                        Nothing is ever written inside steamapps/ -- a
+                        download lands in <out>/<installdir> -- but Steam and
+                        the disk will disagree about what the library
+                        contains, so this is opt-in
+  --os {windows,linux,macos}
+                        which platform's content to fetch (default: windows,
+                        so a Linux host can fetch Windows builds)
+  --branch BRANCH       branch to fetch (default: public)
+  --emit {files,library}
+                        files: depot contents only. library: also write an
+                        appmanifest and register it in a Steam library
+                        (default: files)
+  --only ONLY           comma-separated depot ids to fetch
+  --exclude EXCLUDE     comma-separated depot ids to skip
+  --include-language    also fetch language depots
+  --depotkey HEX        a 64-hex depot key, for a package whose lua carries
+                        none
+  --keys-file PATH      a key.vdf of 'depot;key' lines
+  --allow-suspect-key   use a key from the community database even though it
+                        cannot be told apart from a content hash
+  --no-config-vdf       do not read depot keys from Steam's config.vdf
+  --no-keydb            do not read the community key database
+  --no-manifesthub      do not cross-check community keys against ManifestHub.
+                        By default a pool key that ManifestHub also publishes
+                        is usable without --allow-suspect-key; a disagreement
+                        keeps the pool value and stays suspect
+  --entitlement {auto,on,off}
+                        consult the Steam install for a depot key this package
+                        does not carry. off (the default): never. auto: use
+                        the component if it is already installed. on: install
+                        it first, which writes a lua into the Steam install
+  --app-info            ask Steam for the app's depot metadata. Buys depot
+                        names and oslist, which platform filtering otherwise
+                        has to guess at, at the cost of a round trip and a
+                        working steamcmd
+  --steam-root STEAM_ROOT
+                        the Steam install to write the lua into
+  --library LIBRARY     a Steam library root for --emit library
+  --connections CONNECTIONS
+                        concurrent chunk downloads per depot. This and --max-
+                        threads are the same knob: both reach
+                        DepotDownloaderMod's -max-downloads, and --max-threads
+                        wins if both are given. Omit both to leave the tool's
+                        own default alone
+  --depotdownloader PATH
+                        a DepotDownloaderMod executable, for a second install
+                        or a build this did not download. One process is
+                        started per depot: its -manifestfile takes a single
+                        manifest, so depots cannot be batched into one process
+  --max-threads N       DepotDownloaderMod's own thread count; 0 leaves its
+                        default alone
+  --username USERNAME   Steam account to authenticate with. Omit to use the
+                        credentials already on this machine
+  --password PASSWORD   Steam password. Prefer ZC_STEAM_PASS or
+                        ~/.steam/credentials: a flag is visible to every
+                        process on the box
+  --log-run             append one JSONL line per depot to
+                        <out>/.zaku/logs/<appid>-<time>.jsonl. Records which
+                        depots and builds were fetched; never records key
+                        values
+  --no-validate         trust a file of the right size without re-hashing it.
+                        Faster on a resume, and wrong on a partial one: depot
+                        files are preallocated, so size proves nothing
+  --keep-going          carry on with the next depot after one fails
+  --dry-run             print the plan and stop
+  --json                machine-readable result on stdout; everything else
+                        stays on stderr
+  --quiet               less output
+  --cellid CELLID       CDN cell to fetch from. Omit for the one Steam
+                        suggests; set it to pick a nearer edge, which is the
+                        one download setting that can change the speed
+                        materially on a fast line
+  --lancache            use a LAN cache if one is configured. No effect on a
+                        first fetch -- it only has something to serve on a re-
+                        download
+  --max-downloads N     same knob as --max-threads, under the name the flag
+                        has on the binary. Whichever is given, this command
+                        says which it used
+  --api-emulator        with the download: deploy gbe_fork for the Steamworks
+                        API
+  --steamless           with the download: remove SteamStub packing with
+                        Steamless
+  --game-fixes          after the patch, apply this title's published fix if
+                        it has one. Needs a Ryuu credential, and is a note
+                        rather than a failure when one is not stored
+"####,
     ),
     (
         "autopatch",
-        "usage: zaku autopatch [-h] [--appid N] [--patcher WHO] [--zakuro-dir DIR]\n                      [--backend {,rune}]\n                      [--rune-profile {,regular,steakclient,steamclient}]\n                      [--rune-drm {,steamless,steamstub}]\n                      [--rune-mode {,crack,crackonly,both}]\n                      [--force-interfaces] [--restore] [--force]\n                      [--max-running N] [--dry-run] [--to-zip ZIP] [--quiet]\n                      [--json]\n                      [game ...]\n\npositional arguments:\n  game                  one or more game directories\n\noptions:\n  -h, --help            show this help message and exit\n  --appid N             the Steam app id, for a game that ships no\n                        steam_appid.txt of its own\n  --patcher WHO         who swaps the DLL. `zaku` is this tool; `zakuro-tool`\n                        delegates the deploy to zakuro-tool and then repairs\n                        what it leaves -- it alone produces a game that does\n                        not start, because it copies the emulator's whole\n                        steam_settings template and writes it at the game root\n                        only. Default zaku\n  --zakuro-dir DIR      where zakuro-tool is; else $ZAKURO_TOOL, then the\n                        usual documents folders, then PATH\n  --force-interfaces    always write steam_settings[..]steam_interfaces.txt, even\n                        where the game's steam_api.dll is new enough for the\n                        emulator's own defaults\n  --restore             undo, from the journal\n  --force               patch even though another patcher's work is here\n  --max-running N       games at a time (default 2)\n  --dry-run             say what would be written, and stop\n  --to-zip ZIP          write a crack for this game WITHOUT touching it: the\n                        Steamworks DLLs, the executables and the app id are\n                        copied to a scratch directory, the copy is patched,\n                        the copy is zipped and the copy is deleted. For a game\n                        you are not allowed to write to. From RUNEAutoCracker,\n                        which has this mode and `zaku crack` did not\n  --quiet               print the outcome only, not the per-file narration\n  --json                machine-readable on stdout; everything else on stderr\n\nRUNE:\n  which RUNE profile to deploy. Needs --patcher zakuro-tool --backend rune.\n  The payload is the vendored, hash-pinned copy; nothing is fetched\n\n  --backend {,rune}     `rune` deploys RUNE from the vendored payload instead\n                        of gbe_fork\n  --rune-profile {,regular,steakclient,steamclient}\n                        RUNE's emulator profile (default: regular, which is\n                        RUNE's name for the steam_api*.dll layout; steakclient\n                        deploys winmm.dll and needs a 64-bit game; steamclient\n                        patches SHELL32 in place)\n  --rune-drm {,steamless,steamstub}\n                        how to remove SteamStub (default: steamless, which is\n                        a local pass over the file; steamstub deploys RUNE's\n                        proxy patcher instead)\n  --rune-mode {,crack,crackonly,both}\n                        RUNE's own output mode (default: its setting, crack)\n",
+        r####"usage: zaku autopatch [-h] [--appid N] [--patcher WHO] [--zakuro-dir DIR]
+                      [--backend {,rune}]
+                      [--rune-profile {,regular,steakclient,steamclient}]
+                      [--rune-drm {,steamless,steamstub}]
+                      [--rune-mode {,crack,crackonly,both}]
+                      [--force-interfaces] [--restore] [--force]
+                      [--max-running N] [--dry-run] [--to-zip ZIP] [--quiet]
+                      [--json]
+                      [game ...]
+
+positional arguments:
+  game                  one or more game directories
+
+options:
+  -h, --help            show this help message and exit
+  --appid N             the Steam app id, for a game that ships no
+                        steam_appid.txt of its own
+  --patcher WHO         who swaps the DLL. `zaku` is this tool; `zakuro-tool`
+                        delegates the deploy to zakuro-tool and then repairs
+                        what it leaves -- it alone produces a game that does
+                        not start, because it copies the emulator's whole
+                        steam_settings template and writes it at the game root
+                        only. Default zaku
+  --zakuro-dir DIR      where zakuro-tool is; else $ZAKURO_TOOL, then the
+                        usual documents folders, then PATH
+  --force-interfaces    always write steam_settings/steam_interfaces.txt, even
+                        where the game's steam_api.dll is new enough for the
+                        emulator's own defaults
+  --restore             undo, from the journal
+  --force               patch even though another patcher's work is here
+  --max-running N       games at a time (default 2)
+  --dry-run             say what would be written, and stop
+  --to-zip ZIP          write a crack for this game WITHOUT touching it: the
+                        Steamworks DLLs, the executables and the app id are
+                        copied to a scratch directory, the copy is patched,
+                        the copy is zipped and the copy is deleted. For a game
+                        you are not allowed to write to. From RUNEAutoCracker,
+                        which has this mode and `zaku crack` did not
+  --quiet               print the outcome only, not the per-file narration
+  --json                machine-readable on stdout; everything else on stderr
+
+RUNE:
+  which RUNE profile to deploy. Needs --patcher zakuro-tool --backend rune.
+  The payload is the vendored, hash-pinned copy; nothing is fetched
+
+  --backend {,rune}     `rune` deploys RUNE from the vendored payload instead
+                        of gbe_fork
+  --rune-profile {,regular,steakclient,steamclient}
+                        RUNE's emulator profile (default: regular, which is
+                        RUNE's name for the steam_api*.dll layout; steakclient
+                        deploys winmm.dll and needs a 64-bit game; steamclient
+                        patches SHELL32 in place)
+  --rune-drm {,steamless,steamstub}
+                        how to remove SteamStub (default: steamless, which is
+                        a local pass over the file; steamstub deploys RUNE's
+                        proxy patcher instead)
+  --rune-mode {,crack,crackonly,both}
+                        RUNE's own output mode (default: its setting, crack)
+"####,
     ),
     (
         "batch",
-        "usage: zaku batch [-h] [--folder FOLDER] [--branch BRANCH] [--out OUT]\n                  [--include-shared] [--validate] [--dry-run]\n                  [--steam-user STEAM_USER] [--steam-pass STEAM_PASS]\n                  [--steamcmd STEAMCMD] [--depotdownloader DEPOTDOWNLOADER]\n                  [--steam-home STEAM_HOME] [--json] [--quiet]\n                  [--max-running MAX_RUNNING] [--cellid CELLID] [--lancache]\n                  [--max-downloads N] [--via {depots,app}]\n                  [--max-threads MAX_THREADS] [--os OS] [--osarch OSARCH]\n                  [--all-platforms] [--all-languages] [--all-archs]\n                  [--manifest-only] [--verify-all]\n                  [--branch-password BRANCH_PASSWORD]\n                  [--beta-password BETA_PASSWORD] [--fix] [--api-emulator]\n                  [--steamless] [--game-fixes] [--package-token PACKAGE_TOKEN]\n                  [app] list\n\npositional arguments:\n  app                   an app id, or a game name to look up\n  list                  a file of app ids or names, one per line, or - for\n                        standard input\n\noptions:\n  -h, --help            show this help message and exit\n  --folder FOLDER       a directory the game is installed in; proved from\n                        rather than searched for\n  --branch BRANCH       branch to fetch (default: public)\n  --out OUT             where downloads go (default: rec-home[..]zakuro-depots)\n  --include-shared      also fetch shared config depots (ids under 1000),\n                        which are not needed to run the game\n  --validate            re-check every file against its manifest (slow)\n  --dry-run             work out the plan and stop\n  --steam-user STEAM_USER\n                        Steam username; blank means anonymous\n  --steam-pass STEAM_PASS\n                        Steam password; leave blank to let Steam Guard prompt\n  --steamcmd STEAMCMD   path to steamcmd\n  --depotdownloader DEPOTDOWNLOADER\n                        path to DepotDownloader\n  --steam-home STEAM_HOME\n                        where steamcmd keeps its own library metadata\n  --json                machine-readable result on stdout; everything else\n                        stays on stderr\n  --quiet               less output\n  --max-running MAX_RUNNING\n                        how many downloads at once (default: 2)\n  --cellid CELLID       CDN cell to fetch from. Omit for the one Steam\n                        suggests; set it to pick a nearer edge, which is the\n                        one download setting that can change the speed\n                        materially on a fast line\n  --lancache            use a LAN cache if one is configured. No effect on a\n                        first fetch -- it only has something to serve on a re-\n                        download\n  --max-downloads N     same knob as --max-threads, under the name the flag\n                        has on the binary. Whichever is given, this command\n                        says which it used\n  --via {depots,app}    which driver to use: DepotDownloader by manifest\n                        (default), or SteamCMD by licence\n  --max-threads MAX_THREADS\n                        parallel file fetches inside DepotDownloader, passed\n                        as its -max-downloads\n  --os OS               target OS (windows, linux, ...)\n  --osarch OSARCH       target architecture\n  --all-platforms       every platform depot. Prefer this or --os over naming\n                        depot ids by hand\n  --all-languages       every language depot, not just the default\n  --all-archs           every architecture variant\n  --manifest-only       write the manifest listings and no content -- the\n                        archival listing of what a build contains\n  --verify-all          verify every file, not only the depots named\n  --branch-password BRANCH_PASSWORD\n                        private branch password\n  --beta-password BETA_PASSWORD\n                        beta branch password\n  --fix                 patch each game after it is downloaded: answer its\n                        Steamworks API, and unpack it if it is SteamStub\n                        packed. Needs --api-emulator or --steamless to change\n                        anything; without either it is still detected and\n                        reported\n  --api-emulator        with --fix: deploy gbe_fork for the Steamworks API\n  --steamless           with --fix: remove SteamStub packing with Steamless\n  --game-fixes          after the patch, apply this title's published fix from\n                        lua.tools if it has one. Off by default: a fix\n                        overwrites the files the patch just wrote, which is\n                        the point of a fix and also not something to do\n                        unasked. Fetching one needs ZY_FIXES_TOKEN; asking\n                        whether one exists needs nothing\n  --package-token PACKAGE_TOKEN\n                        package access token\n",
+        r####"usage: zaku batch [-h] [--folder FOLDER] [--branch BRANCH] [--out OUT]
+                  [--include-shared] [--validate] [--dry-run]
+                  [--steam-user STEAM_USER] [--steam-pass STEAM_PASS]
+                  [--steamcmd STEAMCMD] [--depotdownloader DEPOTDOWNLOADER]
+                  [--steam-home STEAM_HOME] [--json] [--quiet]
+                  [--max-running MAX_RUNNING] [--cellid CELLID] [--lancache]
+                  [--max-downloads N] [--via {depots,app}]
+                  [--max-threads MAX_THREADS] [--os OS] [--osarch OSARCH]
+                  [--all-platforms] [--all-languages] [--all-archs]
+                  [--manifest-only] [--verify-all]
+                  [--branch-password BRANCH_PASSWORD]
+                  [--beta-password BETA_PASSWORD] [--fix] [--api-emulator]
+                  [--steamless] [--game-fixes] [--package-token PACKAGE_TOKEN]
+                  [app] list
+
+positional arguments:
+  app                   an app id, or a game name to look up
+  list                  a file of app ids or names, one per line, or - for
+                        standard input
+
+options:
+  -h, --help            show this help message and exit
+  --folder FOLDER       a directory the game is installed in; proved from
+                        rather than searched for
+  --branch BRANCH       branch to fetch (default: public)
+  --out OUT             where downloads go (default: {ROOT})
+  --include-shared      also fetch shared config depots (ids under 1000),
+                        which are not needed to run the game
+  --validate            re-check every file against its manifest (slow)
+  --dry-run             work out the plan and stop
+  --steam-user STEAM_USER
+                        Steam username; blank means anonymous
+  --steam-pass STEAM_PASS
+                        Steam password; leave blank to let Steam Guard prompt
+  --steamcmd STEAMCMD   path to steamcmd
+  --depotdownloader DEPOTDOWNLOADER
+                        path to DepotDownloader
+  --steam-home STEAM_HOME
+                        where steamcmd keeps its own library metadata
+  --json                machine-readable result on stdout; everything else
+                        stays on stderr
+  --quiet               less output
+  --max-running MAX_RUNNING
+                        how many downloads at once (default: 2)
+  --cellid CELLID       CDN cell to fetch from. Omit for the one Steam
+                        suggests; set it to pick a nearer edge, which is the
+                        one download setting that can change the speed
+                        materially on a fast line
+  --lancache            use a LAN cache if one is configured. No effect on a
+                        first fetch -- it only has something to serve on a re-
+                        download
+  --max-downloads N     same knob as --max-threads, under the name the flag
+                        has on the binary. Whichever is given, this command
+                        says which it used
+  --via {depots,app}    which driver to use: DepotDownloader by manifest
+                        (default), or SteamCMD by licence
+  --max-threads MAX_THREADS
+                        parallel file fetches inside DepotDownloader, passed
+                        as its -max-downloads
+  --os OS               target OS (windows, linux, ...)
+  --osarch OSARCH       target architecture
+  --all-platforms       every platform depot. Prefer this or --os over naming
+                        depot ids by hand
+  --all-languages       every language depot, not just the default
+  --all-archs           every architecture variant
+  --manifest-only       write the manifest listings and no content -- the
+                        archival listing of what a build contains
+  --verify-all          verify every file, not only the depots named
+  --branch-password BRANCH_PASSWORD
+                        private branch password
+  --beta-password BETA_PASSWORD
+                        beta branch password
+  --fix                 patch each game after it is downloaded: answer its
+                        Steamworks API, and unpack it if it is SteamStub
+                        packed. Needs --api-emulator or --steamless to change
+                        anything; without either it is still detected and
+                        reported
+  --api-emulator        with --fix: deploy gbe_fork for the Steamworks API
+  --steamless           with --fix: remove SteamStub packing with Steamless
+  --game-fixes          after the patch, apply this title's published fix from
+                        lua.tools if it has one. Off by default: a fix
+                        overwrites the files the patch just wrote, which is
+                        the point of a fix and also not something to do
+                        unasked. Fetching one needs ZY_FIXES_TOKEN; asking
+                        whether one exists needs nothing
+  --package-token PACKAGE_TOKEN
+                        package access token
+"####,
     ),
     (
         "config",
-        "usage: zaku config [-h] [--init] [--json]\n\noptions:\n  -h, --help  show this help message and exit\n  --init      write a commented starting point, refusing to overwrite an\n              existing file\n  --json      machine-readable on stdout; everything else on stderr\n",
+        r####"usage: zaku config [-h] [--init] [--json]
+
+options:
+  -h, --help  show this help message and exit
+  --init      write a commented starting point, refusing to overwrite an
+              existing file
+  --json      machine-readable on stdout; everything else on stderr
+"####,
     ),
     (
         "crack",
-        "usage: zaku crack [-h] [--zip PATH] [--dry-run] [--quiet] [--json] game\n\npositional arguments:\n  game        a game directory that `zaku fix` has patched\n\noptions:\n  -h, --help  show this help message and exit\n  --zip PATH  where to write the zip. Default: crack-<appid>.zip beside the\n              game, outside it\n  --dry-run   say what would go in it, and write nothing\n  --quiet     print the outcome only, not the per-file narration\n  --json      machine-readable on stdout; everything else on stderr\n",
+        r####"usage: zaku crack [-h] [--zip PATH] [--dry-run] [--quiet] [--json] game
+
+positional arguments:
+  game        a game directory that `zaku fix` has patched
+
+options:
+  -h, --help  show this help message and exit
+  --zip PATH  where to write the zip. Default: crack-<appid>.zip beside the
+              game, outside it
+  --dry-run   say what would go in it, and write nothing
+  --quiet     print the outcome only, not the per-file narration
+  --json      machine-readable on stdout; everything else on stderr
+"####,
     ),
     (
         "csrin",
-        "usage: zaku csrin [-h] [--json] [--quiet] [--max-running MAX_RUNNING]\n                  [--forum ID] [--links] [--engine {aria2,surge,builtin,auto}]\n                  [--connections CONNECTIONS] [--force] [--limit LIMIT]\n                  [{search,latest,topic,get}] [target]\n\npositional arguments:\n  {search,latest,topic,get}\n  target                a search term (search), a forum id (latest), or a\n                        topic id or URL (topic, get)\n\noptions:\n  -h, --help            show this help message and exit\n  --json                machine-readable result on stdout; everything else\n                        stays on stderr\n  --quiet               less output\n  --max-running MAX_RUNNING\n                        how many downloads at once (default: 2)\n  --forum ID            restrict a search, or list one forum: 22 is Steam\n                        Content Sharing, 20 the Developer Forum. Needs a\n                        session -- see `zaku auth csrin`\n  --links               with `get`, queue the external mirrors in the thread\n                        as well as the board's own attachments\n  --engine {aria2,surge,builtin,auto}\n                        which downloader drains the queue: aria2 and surge are\n                        used if installed, otherwise the built-in one\n  --connections CONNECTIONS\n                        connections per file (default 4)\n  --force               fetch files that are already on disk\n  --limit LIMIT         how many threads to list (default 20)\n",
+        r####"usage: zaku csrin [-h] [--json] [--quiet] [--max-running MAX_RUNNING]
+                  [--forum ID] [--links] [--engine {aria2,surge,builtin,auto}]
+                  [--connections CONNECTIONS] [--force] [--limit LIMIT]
+                  [{search,latest,topic,get}] [target]
+
+positional arguments:
+  {search,latest,topic,get}
+  target                a search term (search), a forum id (latest), or a
+                        topic id or URL (topic, get)
+
+options:
+  -h, --help            show this help message and exit
+  --json                machine-readable result on stdout; everything else
+                        stays on stderr
+  --quiet               less output
+  --max-running MAX_RUNNING
+                        how many downloads at once (default: 2)
+  --forum ID            restrict a search, or list one forum: 22 is Steam
+                        Content Sharing, 20 the Developer Forum. Needs a
+                        session -- see `zaku auth csrin`
+  --links               with `get`, queue the external mirrors in the thread
+                        as well as the board's own attachments
+  --engine {aria2,surge,builtin,auto}
+                        which downloader drains the queue: aria2 and surge are
+                        used if installed, otherwise the built-in one
+  --connections CONNECTIONS
+                        connections per file (default 4)
+  --force               fetch files that are already on disk
+  --limit LIMIT         how many threads to list (default 20)
+"####,
     ),
     (
         "depots",
-        "usage: zaku depots [-h] [--folder FOLDER] [--branch BRANCH] [--out OUT]\n                   [--include-shared] [--validate] [--dry-run]\n                   [--steam-user STEAM_USER] [--steam-pass STEAM_PASS]\n                   [--steamcmd STEAMCMD] [--depotdownloader DEPOTDOWNLOADER]\n                   [--steam-home STEAM_HOME] [--json] [--quiet]\n                   [--max-running MAX_RUNNING] [--cellid CELLID] [--lancache]\n                   [--max-downloads N] [--depot DEPOT:MANIFEST]\n                   [--manifest DEPOT:MANIFEST] [--filelist FILELIST]\n                   [--language LANGUAGE] [--include-language]\n                   [--depot-ids A,B,C] [--skip-depot A,B,C] [--source LUA]\n                   [--max-threads MAX_THREADS] [--os OS] [--osarch OSARCH]\n                   [--all-platforms] [--all-languages] [--all-archs]\n                   [--manifest-only] [--verify-all]\n                   [--branch-password BRANCH_PASSWORD]\n                   [--beta-password BETA_PASSWORD]\n                   [--package-token PACKAGE_TOKEN]\n                   [app]\n\npositional arguments:\n  app                   an app id, or a game name to look up\n\noptions:\n  -h, --help            show this help message and exit\n  --folder FOLDER       a directory the game is installed in; proved from\n                        rather than searched for\n  --branch BRANCH       branch to fetch (default: public)\n  --out OUT             where downloads go (default: rec-home[..]zakuro-depots)\n  --include-shared      also fetch shared config depots (ids under 1000),\n                        which are not needed to run the game\n  --validate            re-check every file against its manifest (slow)\n  --dry-run             work out the plan and stop\n  --steam-user STEAM_USER\n                        Steam username; blank means anonymous\n  --steam-pass STEAM_PASS\n                        Steam password; leave blank to let Steam Guard prompt\n  --steamcmd STEAMCMD   path to steamcmd\n  --depotdownloader DEPOTDOWNLOADER\n                        path to DepotDownloader\n  --steam-home STEAM_HOME\n                        where steamcmd keeps its own library metadata\n  --json                machine-readable result on stdout; everything else\n                        stays on stderr\n  --quiet               less output\n  --max-running MAX_RUNNING\n                        how many downloads at once (default: 2)\n  --cellid CELLID       CDN cell to fetch from. Omit for the one Steam\n                        suggests; set it to pick a nearer edge, which is the\n                        one download setting that can change the speed\n                        materially on a fast line\n  --lancache            use a LAN cache if one is configured. No effect on a\n                        first fetch -- it only has something to serve on a re-\n                        download\n  --max-downloads N     same knob as --max-threads, under the name the flag\n                        has on the binary. Whichever is given, this command\n                        says which it used\n  --depot DEPOT:MANIFEST\n                        add one by hand; repeatable\n  --manifest DEPOT:MANIFEST\n                        override the manifest for a depot; repeatable\n  --filelist FILELIST   only these files\n  --language LANGUAGE   language, where supported\n  --include-language    also fetch language depots. Off by default: a title\n                        with a dozen languages is a dozen depots nobody asked\n                        for, and DepotDownloaderMod warns against mixing them\n                        with content under one --dir\n  --depot-ids A,B,C     fetch only these depot ids, so a content depot can be\n                        picked without reading anyone's website\n  --skip-depot A,B,C    skip these depot ids\n  --source LUA          take the plan from a LuaTools .lua instead of from\n                        live app info, and use the .manifest file and depot\n                        keys beside it when they are there\n  --max-threads MAX_THREADS\n                        parallel file fetches inside DepotDownloader, passed\n                        as its -max-downloads\n  --os OS               target OS (windows, linux, ...)\n  --osarch OSARCH       target architecture\n  --all-platforms       every platform depot. Prefer this or --os over naming\n                        depot ids by hand\n  --all-languages       every language depot, not just the default\n  --all-archs           every architecture variant\n  --manifest-only       write the manifest listings and no content -- the\n                        archival listing of what a build contains\n  --verify-all          verify every file, not only the depots named\n  --branch-password BRANCH_PASSWORD\n                        private branch password\n  --beta-password BETA_PASSWORD\n                        beta branch password\n  --package-token PACKAGE_TOKEN\n                        package access token\n",
+        r####"usage: zaku depots [-h] [--folder FOLDER] [--branch BRANCH] [--out OUT]
+                   [--include-shared] [--validate] [--dry-run]
+                   [--steam-user STEAM_USER] [--steam-pass STEAM_PASS]
+                   [--steamcmd STEAMCMD] [--depotdownloader DEPOTDOWNLOADER]
+                   [--steam-home STEAM_HOME] [--json] [--quiet]
+                   [--max-running MAX_RUNNING] [--cellid CELLID] [--lancache]
+                   [--max-downloads N] [--depot DEPOT:MANIFEST]
+                   [--manifest DEPOT:MANIFEST] [--filelist FILELIST]
+                   [--language LANGUAGE] [--include-language]
+                   [--depot-ids A,B,C] [--skip-depot A,B,C] [--source LUA]
+                   [--max-threads MAX_THREADS] [--os OS] [--osarch OSARCH]
+                   [--all-platforms] [--all-languages] [--all-archs]
+                   [--manifest-only] [--verify-all]
+                   [--branch-password BRANCH_PASSWORD]
+                   [--beta-password BETA_PASSWORD]
+                   [--package-token PACKAGE_TOKEN]
+                   [app]
+
+positional arguments:
+  app                   an app id, or a game name to look up
+
+options:
+  -h, --help            show this help message and exit
+  --folder FOLDER       a directory the game is installed in; proved from
+                        rather than searched for
+  --branch BRANCH       branch to fetch (default: public)
+  --out OUT             where downloads go (default: {ROOT})
+  --include-shared      also fetch shared config depots (ids under 1000),
+                        which are not needed to run the game
+  --validate            re-check every file against its manifest (slow)
+  --dry-run             work out the plan and stop
+  --steam-user STEAM_USER
+                        Steam username; blank means anonymous
+  --steam-pass STEAM_PASS
+                        Steam password; leave blank to let Steam Guard prompt
+  --steamcmd STEAMCMD   path to steamcmd
+  --depotdownloader DEPOTDOWNLOADER
+                        path to DepotDownloader
+  --steam-home STEAM_HOME
+                        where steamcmd keeps its own library metadata
+  --json                machine-readable result on stdout; everything else
+                        stays on stderr
+  --quiet               less output
+  --max-running MAX_RUNNING
+                        how many downloads at once (default: 2)
+  --cellid CELLID       CDN cell to fetch from. Omit for the one Steam
+                        suggests; set it to pick a nearer edge, which is the
+                        one download setting that can change the speed
+                        materially on a fast line
+  --lancache            use a LAN cache if one is configured. No effect on a
+                        first fetch -- it only has something to serve on a re-
+                        download
+  --max-downloads N     same knob as --max-threads, under the name the flag
+                        has on the binary. Whichever is given, this command
+                        says which it used
+  --depot DEPOT:MANIFEST
+                        add one by hand; repeatable
+  --manifest DEPOT:MANIFEST
+                        override the manifest for a depot; repeatable
+  --filelist FILELIST   only these files
+  --language LANGUAGE   language, where supported
+  --include-language    also fetch language depots. Off by default: a title
+                        with a dozen languages is a dozen depots nobody asked
+                        for, and DepotDownloaderMod warns against mixing them
+                        with content under one --dir
+  --depot-ids A,B,C     fetch only these depot ids, so a content depot can be
+                        picked without reading anyone's website
+  --skip-depot A,B,C    skip these depot ids
+  --source LUA          take the plan from a LuaTools .lua instead of from
+                        live app info, and use the .manifest file and depot
+                        keys beside it when they are there
+  --max-threads MAX_THREADS
+                        parallel file fetches inside DepotDownloader, passed
+                        as its -max-downloads
+  --os OS               target OS (windows, linux, ...)
+  --osarch OSARCH       target architecture
+  --all-platforms       every platform depot. Prefer this or --os over naming
+                        depot ids by hand
+  --all-languages       every language depot, not just the default
+  --all-archs           every architecture variant
+  --manifest-only       write the manifest listings and no content -- the
+                        archival listing of what a build contains
+  --verify-all          verify every file, not only the depots named
+  --branch-password BRANCH_PASSWORD
+                        private branch password
+  --beta-password BETA_PASSWORD
+                        beta branch password
+  --package-token PACKAGE_TOKEN
+                        package access token
+"####,
     ),
     (
         "describe",
-        "usage: zaku describe [-h] [--json] [--quiet] [--max-running MAX_RUNNING] file\n\npositional arguments:\n  file\n\noptions:\n  -h, --help            show this help message and exit\n  --json                machine-readable result on stdout; everything else\n                        stays on stderr\n  --quiet               less output\n  --max-running MAX_RUNNING\n                        how many downloads at once (default: 2)\n",
+        r####"usage: zaku describe [-h] [--json] [--quiet] [--max-running MAX_RUNNING] file
+
+positional arguments:
+  file
+
+options:
+  -h, --help            show this help message and exit
+  --json                machine-readable result on stdout; everything else
+                        stays on stderr
+  --quiet               less output
+  --max-running MAX_RUNNING
+                        how many downloads at once (default: 2)
+"####,
     ),
     (
         "download",
-        "usage: zaku download [-h] [--json] [--quiet] [--max-running MAX_RUNNING]\n                     [--engine {aria2,surge,builtin,auto}]\n                     [--connections CONNECTIONS] [--name FILE] [--force]\n                     URL [URL ...]\n\npositional arguments:\n  URL\n\noptions:\n  -h, --help            show this help message and exit\n  --json                machine-readable result on stdout; everything else\n                        stays on stderr\n  --quiet               less output\n  --max-running MAX_RUNNING\n                        how many downloads at once (default: 2)\n  --engine {aria2,surge,builtin,auto}\n  --connections CONNECTIONS\n  --name FILE           the output filename, for a single URL\n  --force               fetch even when the destination already has bytes\n",
+        r####"usage: zaku download [-h] [--json] [--quiet] [--max-running MAX_RUNNING]
+                     [--engine {aria2,surge,builtin,auto}]
+                     [--connections CONNECTIONS] [--name FILE] [--force]
+                     URL [URL ...]
+
+positional arguments:
+  URL
+
+options:
+  -h, --help            show this help message and exit
+  --json                machine-readable result on stdout; everything else
+                        stays on stderr
+  --quiet               less output
+  --max-running MAX_RUNNING
+                        how many downloads at once (default: 2)
+  --engine {aria2,surge,builtin,auto}
+  --connections CONNECTIONS
+  --name FILE           the output filename, for a single URL
+  --force               fetch even when the destination already has bytes
+"####,
     ),
     (
         "entitlement",
-        "usage: zaku entitlement [-h] [--json] [--quiet] [--max-running MAX_RUNNING]\n                        [--force] [--steam-root STEAM_ROOT]\n                        [{status,install,remove}]\n\npositional arguments:\n  {status,install,remove}\n\noptions:\n  -h, --help            show this help message and exit\n  --json                machine-readable result on stdout; everything else\n                        stays on stderr\n  --quiet               less output\n  --max-running MAX_RUNNING\n                        how many downloads at once (default: 2)\n  --force               replace an existing install\n  --steam-root STEAM_ROOT\n                        the Steam install to act on\n",
+        r####"usage: zaku entitlement [-h] [--json] [--quiet] [--max-running MAX_RUNNING]
+                        [--force] [--steam-root STEAM_ROOT]
+                        [{status,install,remove}]
+
+positional arguments:
+  {status,install,remove}
+
+options:
+  -h, --help            show this help message and exit
+  --json                machine-readable result on stdout; everything else
+                        stays on stderr
+  --quiet               less output
+  --max-running MAX_RUNNING
+                        how many downloads at once (default: 2)
+  --force               replace an existing install
+  --steam-root STEAM_ROOT
+                        the Steam install to act on
+"####,
     ),
     (
         "fix",
-        "usage: zaku fix [-h] [--list LIST] [--all-under DIR]\n                [--max-running MAX_RUNNING] [--no-emulator] [--no-steamless]\n                [--drm METHOD] [--force-interfaces] [--restore] [--dry-run]\n                [--allow-in-steam-library] [--gbe-dir PATH]\n                [--engine-dir PATH] [--appid N] [--zakuro-dir PATH] [--force]\n                [--quiet] [--json]\n                [game ...]\n\npositional arguments:\n  game                  one or more game directories\n\noptions:\n  -h, --help            show this help message and exit\n  --list LIST           a file of game directories, one per line, or - for\n                        standard input\n  --all-under DIR       every directory under DIR that holds an executable\n                        directly\n  --max-running MAX_RUNNING\n                        games to work on at once (default: 2)\n  --no-emulator, --no-api-emulator\n                        do NOT deploy gbe_fork, even if there is a Steamworks\n                        API here to answer. Everything else still happens\n  --no-steamless        do NOT run Steamless, even if an executable is\n                        SteamStub-packed. Everything else still happens\n  --drm METHOD          how to remove SteamStub. `steamless` (default)\n                        rewrites the executable and keeps a backup to undo it;\n                        `steamstub` deploys a proxy winmm.dll from the\n                        vendored RUNE payload and leaves the executable byte-\n                        identical, so nothing needs backing up. Ignored with\n                        --no-steamless\n  --force-interfaces    always write steam_settings[..]steam_interfaces.txt, even\n                        where the game's steam_api.dll is new enough for the\n                        emulator's own defaults. For a current game that still\n                        will not start\n  --restore             undo a previous fix, using its journal\n  --dry-run             say what would be done and stop\n  --allow-in-steam-library\n                        patch a game even though it sits inside a Steam\n                        library, instead of copying it out first\n  --gbe-dir PATH        where gbe_fork lives (default: vendor[..]gbe_fork, or\n                        $ZAKU_GBE_DIR)\n  --engine-dir PATH     where Steamless lives (default: vendor[..]steamless, or\n                        $ZAKU_STEAMLESS_DIR)\n  --appid N             the Steam app id, for a game whose install ships no\n                        steam_appid.txt. Without it the emulator runs as appid\n                        0, so achievements, cloud and DLC do not work. Ignored\n                        when the game declares one, which always wins\n  --zakuro-dir PATH     where zakuro-tool is installed, so a patch it made\n                        here is recognised before this one adds a second\n                        emulator to the same directory (default: $ZAKURO_DIR,\n                        or $ZAKURO_MARKER_DIR for its receipts alone). Its\n                        default receipt lives inside its own tree, so without\n                        this only the in-game fingerprints are checked\n  --force               patch even though another patcher has already been\n                        here. Two emulators in one process is the one outcome\n                        both tools forbid -- whichever loads second loses --\n                        so this is an override of a refusal, not a preference\n  --quiet               print the outcome only, not the per-stage narration\n  --json                print the outcome as JSON on stdout; everything else\n                        stays on stderr\n",
+        r####"usage: zaku fix [-h] [--list LIST] [--all-under DIR]
+                [--max-running MAX_RUNNING] [--no-emulator] [--no-steamless]
+                [--drm METHOD] [--force-interfaces] [--restore] [--dry-run]
+                [--allow-in-steam-library] [--gbe-dir PATH]
+                [--engine-dir PATH] [--appid N] [--zakuro-dir PATH] [--force]
+                [--quiet] [--json]
+                [game ...]
+
+positional arguments:
+  game                  one or more game directories
+
+options:
+  -h, --help            show this help message and exit
+  --list LIST           a file of game directories, one per line, or - for
+                        standard input
+  --all-under DIR       every directory under DIR that holds an executable
+                        directly
+  --max-running MAX_RUNNING
+                        games to work on at once (default: 2)
+  --no-emulator, --no-api-emulator
+                        do NOT deploy gbe_fork, even if there is a Steamworks
+                        API here to answer. Everything else still happens
+  --no-steamless        do NOT run Steamless, even if an executable is
+                        SteamStub-packed. Everything else still happens
+  --drm METHOD          how to remove SteamStub. `steamless` (default)
+                        rewrites the executable and keeps a backup to undo it;
+                        `steamstub` deploys a proxy winmm.dll from the
+                        vendored RUNE payload and leaves the executable byte-
+                        identical, so nothing needs backing up. Ignored with
+                        --no-steamless
+  --force-interfaces    always write steam_settings/steam_interfaces.txt, even
+                        where the game's steam_api.dll is new enough for the
+                        emulator's own defaults. For a current game that still
+                        will not start
+  --restore             undo a previous fix, using its journal
+  --dry-run             say what would be done and stop
+  --allow-in-steam-library
+                        patch a game even though it sits inside a Steam
+                        library, instead of copying it out first
+  --gbe-dir PATH        where gbe_fork lives (default: vendor/gbe_fork, or
+                        $ZAKU_GBE_DIR)
+  --engine-dir PATH     where Steamless lives (default: vendor/steamless, or
+                        $ZAKU_STEAMLESS_DIR)
+  --appid N             the Steam app id, for a game whose install ships no
+                        steam_appid.txt. Without it the emulator runs as appid
+                        0, so achievements, cloud and DLC do not work. Ignored
+                        when the game declares one, which always wins
+  --zakuro-dir PATH     where zakuro-tool is installed, so a patch it made
+                        here is recognised before this one adds a second
+                        emulator to the same directory (default: $ZAKURO_DIR,
+                        or $ZAKURO_MARKER_DIR for its receipts alone). Its
+                        default receipt lives inside its own tree, so without
+                        this only the in-game fingerprints are checked
+  --force               patch even though another patcher has already been
+                        here. Two emulators in one process is the one outcome
+                        both tools forbid -- whichever loads second loses --
+                        so this is an override of a refusal, not a preference
+  --quiet               print the outcome only, not the per-stage narration
+  --json                print the outcome as JSON on stdout; everything else
+                        stays on stderr
+"####,
     ),
     (
         "fixapply",
-        "usage: zaku fixapply [-h] [--from ZIP] [--fix-id ID] [--title TEXT]\n                     [--appid N] [--dry-run] [--force] [--for-lua LUA]\n                     [--quiet] [--json]\n                     game\n\npositional arguments:\n  game           a game directory the fix applies to\n\noptions:\n  -h, --help     show this help message and exit\n  --from ZIP     the fix archive to apply. Required -- a fix is applied from a\n                 file you have, so this works with no account\n  --fix-id ID    which fix this is, for the record under .zaku-fixes[..].\n                 Whatever `zaku fixes <appid>` printed\n  --title TEXT   the fix's build id, kept in the record for display\n  --appid N\n  --dry-run      say what would be written, and stop\n  --force        apply even though this fix supplies its own Steam API and\n                 `zaku fix` has already patched this game. The two together\n                 leave two Steam API implementations in one process; the\n                 refusal names the `zaku fix --restore` that resolves it\n  --for-lua LUA  the fix's own lua, pinning the build it was made for. Refuses\n                 to apply over a folder holding a different build. Omitted,\n                 one beside the archive or in the game directory is used if\n                 there is one\n  --quiet\n  --json\n",
+        r####"usage: zaku fixapply [-h] [--from ZIP] [--fix-id ID] [--title TEXT]
+                     [--appid N] [--dry-run] [--force] [--for-lua LUA]
+                     [--quiet] [--json]
+                     game
+
+positional arguments:
+  game           a game directory the fix applies to
+
+options:
+  -h, --help     show this help message and exit
+  --from ZIP     the fix archive to apply. Required -- a fix is applied from a
+                 file you have, so this works with no account
+  --fix-id ID    which fix this is, for the record under .zaku-fixes/.
+                 Whatever `zaku fixes <appid>` printed
+  --title TEXT   the fix's build id, kept in the record for display
+  --appid N
+  --dry-run      say what would be written, and stop
+  --force        apply even though this fix supplies its own Steam API and
+                 `zaku fix` has already patched this game. The two together
+                 leave two Steam API implementations in one process; the
+                 refusal names the `zaku fix --restore` that resolves it
+  --for-lua LUA  the fix's own lua, pinning the build it was made for. Refuses
+                 to apply over a folder holding a different build. Omitted,
+                 one beside the archive or in the game directory is used if
+                 there is one
+  --quiet
+  --json
+"####,
     ),
     (
         "fixes",
-        "usage: zaku fixes [-h] [--steam-user STEAM_USER] [--steam-pass STEAM_PASS]\n                  [--steamcmd STEAMCMD] [--depotdownloader DEPOTDOWNLOADER]\n                  [--steam-home STEAM_HOME] [--tag SLUG] [--search TEXT]\n                  [--applied] [--os OS] [--all-platforms] [--ryuu]\n                  [--ryuu-key KEY] [--ryuu-request KIND] [--ryuu-branch NAME]\n                  [--hvauto] [--crakfiles] [--out DIR] [--slot NAME]\n                  [--dry-run] [--json] [--quiet] [--steam-root STEAM_ROOT]\n                  [--fetch] [--login] [--for-lua LUA] [--from ZIP]\n                  [game]\n\npositional arguments:\n  game                  an app id or a game name; or, with --applied, a game\n                        directory to read applied fixes out of\n\noptions:\n  -h, --help            show this help message and exit\n  --steam-user STEAM_USER\n                        Steam username; blank means anonymous\n  --steam-pass STEAM_PASS\n                        Steam password; leave blank to let Steam Guard prompt\n  --steamcmd STEAMCMD   path to steamcmd\n  --depotdownloader DEPOTDOWNLOADER\n                        path to DepotDownloader\n  --steam-home STEAM_HOME\n                        where steamcmd keeps its own library metadata\n  --tag SLUG            every game carrying this tag slug, e.g. online-fix,\n                        ubisoft, voices38-crack\n  --search TEXT         substring of name or appid, across the whole catalogue\n  --applied             read this game directory's fix records instead of\n                        asking the service. Writes nothing and uses no network\n  --os OS               with --fetch: keep only the depots whose name says\n                        they hold content for this platform. A depot whose\n                        name carries no platform word is kept\n  --all-platforms       with --fetch: keep every platform's depots\n  --ryuu                ask Ryuu instead of lua.tools, and download the fix it\n                        has for this app id, from its public catalogue. The\n                        catalogue needs no login; the archive does, so this\n                        needs a session cookie (`zaku auth ryuu --cookie`) or\n                        an API key (`ZY_RYUU_KEY`, `--ryuu-key`)\n  --ryuu-key KEY        with --ryuu: an API key, sent as X-Auth-Key instead of\n                        (or beside) the session cookie. Defaults to\n                        `ZY_RYUU_KEY` in the environment, then a key stored\n                        with `zaku auth ryuu --key`. Never printed\n  --ryuu-request KIND   with --ryuu: ask Ryuu to generate instead of\n                        downloading. 'update' asks for the fix of the build\n                        Steam serves now, 'game' asks for a title it does not\n                        list, 'branch' asks for a non-public branch (--ryuu-\n                        branch). All three are rate limited and sent only when\n                        asked for; --dry-run says which URL would go\n  --ryuu-branch NAME    with --ryuu-request: the branch name, for 'branch'. A\n                        branch is not a build id and not a platform tag\n  --hvauto              ask KoriaPolis[..]HVAuto instead: a public JSON catalogue\n                        keyed by build id, as a backup source. Readable with\n                        no credential, and **not fetchable** -- 107 of its 108\n                        links are on buzzheavier, behind a Cloudflare\n                        interstitial. It lists them and says so\n  --crakfiles           ask KoriaPolis[..]CrakFiles instead: a public JSON\n                        catalogue keyed by build id, with the cs.rin.ru post\n                        each fix came from. Fetches from pixeldrain and\n                        verifies the host's sha256; 43 of its 48 archives are\n                        rar[..]7z, which this tool names rather than opens\n  --out DIR             where --ryuu[..]--hvauto[..]--crakfiles writes the archive\n                        (default: this directory). Only used with those\n  --slot NAME           with a fix source, only this slot: 'fix' or\n                        'manifest'. Ryuu, HVAuto and CrakFiles publish\n                        archives and no lua pinning a build, so only 'fix' is\n                        fetchable and 'manifest' is refused with the reason\n                        rather than quietly fetching the other one. With\n                        --fetch it means 'fetch this one and stop': 'fix'\n                        grabs the archive without downloading the build it was\n                        made for, and 'manifest' grabs the lua alone\n  --dry-run             with --ryuu[..]--hvauto[..]--crakfiles, say which archive\n                        would be fetched and where; with --fetch, rehearse the\n                        whole workflow -- which lua, which build, which zip --\n                        and stop. Every other shape of this command writes\n                        nothing already\n  --json\n  --quiet\n  --steam-root STEAM_ROOT\n                        the Steam install holding config[..]stplug-in[..], if it is\n                        not named by ZY_STEAM_ROOT\n  --fetch               with a game: download the build this fix was made for,\n                        then apply it, in that order. Takes the fix's lua from\n                        --for-lua, from config[..]stplug-in[..], or from the\n                        service; and the zip from --from or the service\n  --login               with --fetch, download as the logged-in account\n                        instead of anonymously. For a depot whose manifest\n                        file is not enough on its own -- which is an app\n                        access token, not an entitlement. Credentials come\n                        from --steam-user[..]--steam-pass,\n                        ZC_STEAM_USER[..]ZC_STEAM_PASS, or ~[..].steam[..]credentials;\n                        a flag is visible to every process on the box, so\n                        prefer the file or the environment\n  --for-lua LUA         the fix's own lua, pinning the build it was made for.\n                        Used by --fetch and by `zaku fixapply`\n  --from ZIP            a fix archive you already have, for --fetch\n",
+        r####"usage: zaku fixes [-h] [--steam-user STEAM_USER] [--steam-pass STEAM_PASS]
+                  [--steamcmd STEAMCMD] [--depotdownloader DEPOTDOWNLOADER]
+                  [--steam-home STEAM_HOME] [--tag SLUG] [--search TEXT]
+                  [--applied] [--os OS] [--all-platforms] [--ryuu]
+                  [--ryuu-key KEY] [--ryuu-request KIND] [--ryuu-branch NAME]
+                  [--hvauto] [--crakfiles] [--out DIR] [--slot NAME]
+                  [--dry-run] [--json] [--quiet] [--steam-root STEAM_ROOT]
+                  [--fetch] [--login] [--for-lua LUA] [--from ZIP]
+                  [game]
+
+positional arguments:
+  game                  an app id or a game name; or, with --applied, a game
+                        directory to read applied fixes out of
+
+options:
+  -h, --help            show this help message and exit
+  --steam-user STEAM_USER
+                        Steam username; blank means anonymous
+  --steam-pass STEAM_PASS
+                        Steam password; leave blank to let Steam Guard prompt
+  --steamcmd STEAMCMD   path to steamcmd
+  --depotdownloader DEPOTDOWNLOADER
+                        path to DepotDownloader
+  --steam-home STEAM_HOME
+                        where steamcmd keeps its own library metadata
+  --tag SLUG            every game carrying this tag slug, e.g. online-fix,
+                        ubisoft, voices38-crack
+  --search TEXT         substring of name or appid, across the whole catalogue
+  --applied             read this game directory's fix records instead of
+                        asking the service. Writes nothing and uses no network
+  --os OS               with --fetch: keep only the depots whose name says
+                        they hold content for this platform. A depot whose
+                        name carries no platform word is kept
+  --all-platforms       with --fetch: keep every platform's depots
+  --ryuu                ask Ryuu instead of lua.tools, and download the fix it
+                        has for this app id, from its public catalogue. The
+                        catalogue needs no login; the archive does, so this
+                        needs a session cookie (`zaku auth ryuu --cookie`) or
+                        an API key (`ZY_RYUU_KEY`, `--ryuu-key`)
+  --ryuu-key KEY        with --ryuu: an API key, sent as X-Auth-Key instead of
+                        (or beside) the session cookie. Defaults to
+                        `ZY_RYUU_KEY` in the environment, then a key stored
+                        with `zaku auth ryuu --key`. Never printed
+  --ryuu-request KIND   with --ryuu: ask Ryuu to generate instead of
+                        downloading. 'update' asks for the fix of the build
+                        Steam serves now, 'game' asks for a title it does not
+                        list, 'branch' asks for a non-public branch (--ryuu-
+                        branch). All three are rate limited and sent only when
+                        asked for; --dry-run says which URL would go
+  --ryuu-branch NAME    with --ryuu-request: the branch name, for 'branch'. A
+                        branch is not a build id and not a platform tag
+  --hvauto              ask KoriaPolis/HVAuto instead: a public JSON catalogue
+                        keyed by build id, as a backup source. Readable with
+                        no credential, and **not fetchable** -- 107 of its 108
+                        links are on buzzheavier, behind a Cloudflare
+                        interstitial. It lists them and says so
+  --crakfiles           ask KoriaPolis/CrakFiles instead: a public JSON
+                        catalogue keyed by build id, with the cs.rin.ru post
+                        each fix came from. Fetches from pixeldrain and
+                        verifies the host's sha256; 43 of its 48 archives are
+                        rar/7z, which this tool names rather than opens
+  --out DIR             where --ryuu/--hvauto/--crakfiles writes the archive
+                        (default: this directory). Only used with those
+  --slot NAME           with a fix source, only this slot: 'fix' or
+                        'manifest'. Ryuu, HVAuto and CrakFiles publish
+                        archives and no lua pinning a build, so only 'fix' is
+                        fetchable and 'manifest' is refused with the reason
+                        rather than quietly fetching the other one. With
+                        --fetch it means 'fetch this one and stop': 'fix'
+                        grabs the archive without downloading the build it was
+                        made for, and 'manifest' grabs the lua alone
+  --dry-run             with --ryuu/--hvauto/--crakfiles, say which archive
+                        would be fetched and where; with --fetch, rehearse the
+                        whole workflow -- which lua, which build, which zip --
+                        and stop. Every other shape of this command writes
+                        nothing already
+  --json
+  --quiet
+  --steam-root STEAM_ROOT
+                        the Steam install holding config/stplug-in/, if it is
+                        not named by ZY_STEAM_ROOT
+  --fetch               with a game: download the build this fix was made for,
+                        then apply it, in that order. Takes the fix's lua from
+                        --for-lua, from config/stplug-in/, or from the
+                        service; and the zip from --from or the service
+  --login               with --fetch, download as the logged-in account
+                        instead of anonymously. For a depot whose manifest
+                        file is not enough on its own -- which is an app
+                        access token, not an entitlement. Credentials come
+                        from --steam-user/--steam-pass,
+                        ZC_STEAM_USER/ZC_STEAM_PASS, or ~/.steam/credentials;
+                        a flag is visible to every process on the box, so
+                        prefer the file or the environment
+  --for-lua LUA         the fix's own lua, pinning the build it was made for.
+                        Used by --fetch and by `zaku fixapply`
+  --from ZIP            a fix archive you already have, for --fetch
+"####,
     ),
     (
         "get",
-        "usage: zaku get [-h] [--manifest-source {mirror,archive,cdn,auto}]\n                [--provider PROVIDER] [--out OUT] [--allow-in-steam-library]\n                [--os {windows,linux,macos}] [--branch BRANCH]\n                [--emit {files,library}] [--only ONLY] [--exclude EXCLUDE]\n                [--include-language] [--depotkey HEX] [--keys-file PATH]\n                [--allow-suspect-key] [--no-config-vdf] [--no-keydb]\n                [--no-manifesthub] [--entitlement {auto,on,off}] [--app-info]\n                [--steam-root STEAM_ROOT] [--library LIBRARY]\n                [--connections CONNECTIONS] [--depotdownloader PATH]\n                [--max-threads N] [--username USERNAME] [--password PASSWORD]\n                [--log-run] [--no-validate] [--keep-going] [--dry-run]\n                [--json] [--quiet] [--cellid CELLID] [--lancache]\n                [--max-downloads N]\n                [app]\n\npositional arguments:\n  app                   an app id, or a game name to look up\n\noptions:\n  -h, --help            show this help message and exit\n  --manifest-source {mirror,archive,cdn,auto}\n                        where to fetch a manifest the package does not carry:\n                        'mirror' (one HTTPS GET, no fallback), 'archive' (the\n                        Internet Archive's snapshot of ManifestHub -- a second\n                        host with no key, keyed by app id), 'cdn' (a request\n                        code from a third-party service, then the manifest\n                        from Valve's own content host), or 'auto' (the default\n                        -- the mirror, then the archive, then the content\n                        host, and each later one only when the one before it\n                        said it did not have that build rather than that it\n                        could not answer)\n  --provider PROVIDER   ryuu, hubcap, local, or a path to a package directory\n                        [..] .zip [..] .lua (default: the first configured of ryuu\n                        then hubcap)\n  --out OUT             where downloads go (default: rec-home[..]zakuro-depots)\n  --allow-in-steam-library\n                        allow --out inside a directory that has a steamapps[..].\n                        Nothing is ever written inside steamapps[..] -- a\n                        download lands in <out>[..]<installdir> -- but Steam and\n                        the disk will disagree about what the library\n                        contains, so this is opt-in\n  --os {windows,linux,macos}\n                        which platform's content to fetch (default: windows,\n                        so a Linux host can fetch Windows builds)\n  --branch BRANCH       branch to fetch (default: public)\n  --emit {files,library}\n                        files: depot contents only. library: also write an\n                        appmanifest and register it in a Steam library\n                        (default: files)\n  --only ONLY           comma-separated depot ids to fetch\n  --exclude EXCLUDE     comma-separated depot ids to skip\n  --include-language    also fetch language depots\n  --depotkey HEX        a 64-hex depot key, for a package whose lua carries\n                        none\n  --keys-file PATH      a key.vdf of 'depot;key' lines\n  --allow-suspect-key   use a key from the community database even though it\n                        cannot be told apart from a content hash\n  --no-config-vdf       do not read depot keys from Steam's config.vdf\n  --no-keydb            do not read the community key database\n  --no-manifesthub      do not cross-check community keys against ManifestHub.\n                        By default a pool key that ManifestHub also publishes\n                        is usable without --allow-suspect-key; a disagreement\n                        keeps the pool value and stays suspect\n  --entitlement {auto,on,off}\n                        consult the Steam install for a depot key this package\n                        does not carry. off (the default): never. auto: use\n                        the component if it is already installed. on: install\n                        it first, which writes a lua into the Steam install\n  --app-info            ask Steam for the app's depot metadata. Buys depot\n                        names and oslist, which platform filtering otherwise\n                        has to guess at, at the cost of a round trip and a\n                        working steamcmd\n  --steam-root STEAM_ROOT\n                        the Steam install to write the lua into\n  --library LIBRARY     a Steam library root for --emit library\n  --connections CONNECTIONS\n                        concurrent chunk downloads per depot. This and --max-\n                        threads are the same knob: both reach\n                        DepotDownloaderMod's -max-downloads, and --max-threads\n                        wins if both are given. Omit both to leave the tool's\n                        own default alone\n  --depotdownloader PATH\n                        a DepotDownloaderMod executable, for a second install\n                        or a build this did not download. One process is\n                        started per depot: its -manifestfile takes a single\n                        manifest, so depots cannot be batched into one process\n  --max-threads N       DepotDownloaderMod's own thread count; 0 leaves its\n                        default alone\n  --username USERNAME   Steam account to authenticate with. Omit to use the\n                        credentials already on this machine\n  --password PASSWORD   Steam password. Prefer ZC_STEAM_PASS or\n                        ~[..].steam[..]credentials: a flag is visible to every\n                        process on the box\n  --log-run             append one JSONL line per depot to\n                        <out>[..].zaku[..]logs[..]<appid>-<time>.jsonl. Records which\n                        depots and builds were fetched; never records key\n                        values\n  --no-validate         trust a file of the right size without re-hashing it.\n                        Faster on a resume, and wrong on a partial one: depot\n                        files are preallocated, so size proves nothing\n  --keep-going          carry on with the next depot after one fails\n  --dry-run             print the plan and stop\n  --json                machine-readable result on stdout; everything else\n                        stays on stderr\n  --quiet               less output\n  --cellid CELLID       CDN cell to fetch from. Omit for the one Steam\n                        suggests; set it to pick a nearer edge, which is the\n                        one download setting that can change the speed\n                        materially on a fast line\n  --lancache            use a LAN cache if one is configured. No effect on a\n                        first fetch -- it only has something to serve on a re-\n                        download\n  --max-downloads N     same knob as --max-threads, under the name the flag\n                        has on the binary. Whichever is given, this command\n                        says which it used\n",
+        r####"usage: zaku get [-h] [--manifest-source {mirror,archive,cdn,auto}]
+                [--provider PROVIDER] [--out OUT] [--allow-in-steam-library]
+                [--os {windows,linux,macos}] [--branch BRANCH]
+                [--emit {files,library}] [--only ONLY] [--exclude EXCLUDE]
+                [--include-language] [--depotkey HEX] [--keys-file PATH]
+                [--allow-suspect-key] [--no-config-vdf] [--no-keydb]
+                [--no-manifesthub] [--entitlement {auto,on,off}] [--app-info]
+                [--steam-root STEAM_ROOT] [--library LIBRARY]
+                [--connections CONNECTIONS] [--depotdownloader PATH]
+                [--max-threads N] [--username USERNAME] [--password PASSWORD]
+                [--log-run] [--no-validate] [--keep-going] [--dry-run]
+                [--json] [--quiet] [--cellid CELLID] [--lancache]
+                [--max-downloads N]
+                [app]
+
+positional arguments:
+  app                   an app id, or a game name to look up
+
+options:
+  -h, --help            show this help message and exit
+  --manifest-source {mirror,archive,cdn,auto}
+                        where to fetch a manifest the package does not carry:
+                        'mirror' (one HTTPS GET, no fallback), 'archive' (the
+                        Internet Archive's snapshot of ManifestHub -- a second
+                        host with no key, keyed by app id), 'cdn' (a request
+                        code from a third-party service, then the manifest
+                        from Valve's own content host), or 'auto' (the default
+                        -- the mirror, then the archive, then the content
+                        host, and each later one only when the one before it
+                        said it did not have that build rather than that it
+                        could not answer)
+  --provider PROVIDER   ryuu, hubcap, local, or a path to a package directory
+                        / .zip / .lua (default: the first configured of ryuu
+                        then hubcap)
+  --out OUT             where downloads go (default: {ROOT})
+  --allow-in-steam-library
+                        allow --out inside a directory that has a steamapps/.
+                        Nothing is ever written inside steamapps/ -- a
+                        download lands in <out>/<installdir> -- but Steam and
+                        the disk will disagree about what the library
+                        contains, so this is opt-in
+  --os {windows,linux,macos}
+                        which platform's content to fetch (default: windows,
+                        so a Linux host can fetch Windows builds)
+  --branch BRANCH       branch to fetch (default: public)
+  --emit {files,library}
+                        files: depot contents only. library: also write an
+                        appmanifest and register it in a Steam library
+                        (default: files)
+  --only ONLY           comma-separated depot ids to fetch
+  --exclude EXCLUDE     comma-separated depot ids to skip
+  --include-language    also fetch language depots
+  --depotkey HEX        a 64-hex depot key, for a package whose lua carries
+                        none
+  --keys-file PATH      a key.vdf of 'depot;key' lines
+  --allow-suspect-key   use a key from the community database even though it
+                        cannot be told apart from a content hash
+  --no-config-vdf       do not read depot keys from Steam's config.vdf
+  --no-keydb            do not read the community key database
+  --no-manifesthub      do not cross-check community keys against ManifestHub.
+                        By default a pool key that ManifestHub also publishes
+                        is usable without --allow-suspect-key; a disagreement
+                        keeps the pool value and stays suspect
+  --entitlement {auto,on,off}
+                        consult the Steam install for a depot key this package
+                        does not carry. off (the default): never. auto: use
+                        the component if it is already installed. on: install
+                        it first, which writes a lua into the Steam install
+  --app-info            ask Steam for the app's depot metadata. Buys depot
+                        names and oslist, which platform filtering otherwise
+                        has to guess at, at the cost of a round trip and a
+                        working steamcmd
+  --steam-root STEAM_ROOT
+                        the Steam install to write the lua into
+  --library LIBRARY     a Steam library root for --emit library
+  --connections CONNECTIONS
+                        concurrent chunk downloads per depot. This and --max-
+                        threads are the same knob: both reach
+                        DepotDownloaderMod's -max-downloads, and --max-threads
+                        wins if both are given. Omit both to leave the tool's
+                        own default alone
+  --depotdownloader PATH
+                        a DepotDownloaderMod executable, for a second install
+                        or a build this did not download. One process is
+                        started per depot: its -manifestfile takes a single
+                        manifest, so depots cannot be batched into one process
+  --max-threads N       DepotDownloaderMod's own thread count; 0 leaves its
+                        default alone
+  --username USERNAME   Steam account to authenticate with. Omit to use the
+                        credentials already on this machine
+  --password PASSWORD   Steam password. Prefer ZC_STEAM_PASS or
+                        ~/.steam/credentials: a flag is visible to every
+                        process on the box
+  --log-run             append one JSONL line per depot to
+                        <out>/.zaku/logs/<appid>-<time>.jsonl. Records which
+                        depots and builds were fetched; never records key
+                        values
+  --no-validate         trust a file of the right size without re-hashing it.
+                        Faster on a resume, and wrong on a partial one: depot
+                        files are preallocated, so size proves nothing
+  --keep-going          carry on with the next depot after one fails
+  --dry-run             print the plan and stop
+  --json                machine-readable result on stdout; everything else
+                        stays on stderr
+  --quiet               less output
+  --cellid CELLID       CDN cell to fetch from. Omit for the one Steam
+                        suggests; set it to pick a nearer edge, which is the
+                        one download setting that can change the speed
+                        materially on a fast line
+  --lancache            use a LAN cache if one is configured. No effect on a
+                        first fetch -- it only has something to serve on a re-
+                        download
+  --max-downloads N     same knob as --max-threads, under the name the flag
+                        has on the binary. Whichever is given, this command
+                        says which it used
+"####,
     ),
     (
         "getraw",
-        "usage: zaku getraw [-h] [--manifest-source {mirror,archive,cdn,auto}]\n                   [--provider PROVIDER] [--out OUT]\n                   [--allow-in-steam-library] [--os {windows,linux,macos}]\n                   [--branch BRANCH] [--emit {files,library}] [--only ONLY]\n                   [--exclude EXCLUDE] [--include-language] [--depotkey HEX]\n                   [--keys-file PATH] [--allow-suspect-key] [--no-config-vdf]\n                   [--no-keydb] [--no-manifesthub]\n                   [--entitlement {auto,on,off}] [--app-info]\n                   [--steam-root STEAM_ROOT] [--library LIBRARY]\n                   [--connections CONNECTIONS] [--depotdownloader PATH]\n                   [--max-threads N] [--username USERNAME]\n                   [--password PASSWORD] [--log-run] [--no-validate]\n                   [--keep-going] [--dry-run] [--json] [--quiet]\n                   [--cellid CELLID] [--lancache] [--max-downloads N]\n                   [--app-id N] [--depot DEPOT:MANIFEST] [--depot-file PATH]\n                   [app]\n\npositional arguments:\n  app                   an app id, or a game name to look up\n\noptions:\n  -h, --help            show this help message and exit\n  --manifest-source {mirror,archive,cdn,auto}\n                        where to fetch a manifest the package does not carry:\n                        'mirror' (one HTTPS GET, no fallback), 'archive' (the\n                        Internet Archive's snapshot of ManifestHub -- a second\n                        host with no key, keyed by app id), 'cdn' (a request\n                        code from a third-party service, then the manifest\n                        from Valve's own content host), or 'auto' (the default\n                        -- the mirror, then the archive, then the content\n                        host, and each later one only when the one before it\n                        said it did not have that build rather than that it\n                        could not answer)\n  --provider PROVIDER   ryuu, hubcap, local, or a path to a package directory\n                        [..] .zip [..] .lua (default: the first configured of ryuu\n                        then hubcap)\n  --out OUT             where downloads go (default: rec-home[..]zakuro-depots)\n  --allow-in-steam-library\n                        allow --out inside a directory that has a steamapps[..].\n                        Nothing is ever written inside steamapps[..] -- a\n                        download lands in <out>[..]<installdir> -- but Steam and\n                        the disk will disagree about what the library\n                        contains, so this is opt-in\n  --os {windows,linux,macos}\n                        which platform's content to fetch (default: windows,\n                        so a Linux host can fetch Windows builds)\n  --branch BRANCH       branch to fetch (default: public)\n  --emit {files,library}\n                        files: depot contents only. library: also write an\n                        appmanifest and register it in a Steam library\n                        (default: files)\n  --only ONLY           comma-separated depot ids to fetch\n  --exclude EXCLUDE     comma-separated depot ids to skip\n  --include-language    also fetch language depots\n  --depotkey HEX        a 64-hex depot key, for a package whose lua carries\n                        none\n  --keys-file PATH      a key.vdf of 'depot;key' lines\n  --allow-suspect-key   use a key from the community database even though it\n                        cannot be told apart from a content hash\n  --no-config-vdf       do not read depot keys from Steam's config.vdf\n  --no-keydb            do not read the community key database\n  --no-manifesthub      do not cross-check community keys against ManifestHub.\n                        By default a pool key that ManifestHub also publishes\n                        is usable without --allow-suspect-key; a disagreement\n                        keeps the pool value and stays suspect\n  --entitlement {auto,on,off}\n                        consult the Steam install for a depot key this package\n                        does not carry. off (the default): never. auto: use\n                        the component if it is already installed. on: install\n                        it first, which writes a lua into the Steam install\n  --app-info            ask Steam for the app's depot metadata. Buys depot\n                        names and oslist, which platform filtering otherwise\n                        has to guess at, at the cost of a round trip and a\n                        working steamcmd\n  --steam-root STEAM_ROOT\n                        the Steam install to write the lua into\n  --library LIBRARY     a Steam library root for --emit library\n  --connections CONNECTIONS\n                        concurrent chunk downloads per depot. This and --max-\n                        threads are the same knob: both reach\n                        DepotDownloaderMod's -max-downloads, and --max-threads\n                        wins if both are given. Omit both to leave the tool's\n                        own default alone\n  --depotdownloader PATH\n                        a DepotDownloaderMod executable, for a second install\n                        or a build this did not download. One process is\n                        started per depot: its -manifestfile takes a single\n                        manifest, so depots cannot be batched into one process\n  --max-threads N       DepotDownloaderMod's own thread count; 0 leaves its\n                        default alone\n  --username USERNAME   Steam account to authenticate with. Omit to use the\n                        credentials already on this machine\n  --password PASSWORD   Steam password. Prefer ZC_STEAM_PASS or\n                        ~[..].steam[..]credentials: a flag is visible to every\n                        process on the box\n  --log-run             append one JSONL line per depot to\n                        <out>[..].zaku[..]logs[..]<appid>-<time>.jsonl. Records which\n                        depots and builds were fetched; never records key\n                        values\n  --no-validate         trust a file of the right size without re-hashing it.\n                        Faster on a resume, and wrong on a partial one: depot\n                        files are preallocated, so size proves nothing\n  --keep-going          carry on with the next depot after one fails\n  --dry-run             print the plan and stop\n  --json                machine-readable result on stdout; everything else\n                        stays on stderr\n  --quiet               less output\n  --cellid CELLID       CDN cell to fetch from. Omit for the one Steam\n                        suggests; set it to pick a nearer edge, which is the\n                        one download setting that can change the speed\n                        materially on a fast line\n  --lancache            use a LAN cache if one is configured. No effect on a\n                        first fetch -- it only has something to serve on a re-\n                        download\n  --max-downloads N     same knob as --max-threads, under the name the flag\n                        has on the binary. Whichever is given, this command\n                        says which it used\n  --app-id N            the app these depots belong to. Required:\n                        DepotDownloaderMod addresses the CDN session by app,\n                        and a depot id does not imply its app\n  --depot DEPOT:MANIFEST\n                        a depot:manifest pair, repeatable, e.g.\n                        4783782:2652132447606849432\n  --depot-file PATH     a file of depot:manifest pairs, one per line\n",
+        r####"usage: zaku getraw [-h] [--manifest-source {mirror,archive,cdn,auto}]
+                   [--provider PROVIDER] [--out OUT]
+                   [--allow-in-steam-library] [--os {windows,linux,macos}]
+                   [--branch BRANCH] [--emit {files,library}] [--only ONLY]
+                   [--exclude EXCLUDE] [--include-language] [--depotkey HEX]
+                   [--keys-file PATH] [--allow-suspect-key] [--no-config-vdf]
+                   [--no-keydb] [--no-manifesthub]
+                   [--entitlement {auto,on,off}] [--app-info]
+                   [--steam-root STEAM_ROOT] [--library LIBRARY]
+                   [--connections CONNECTIONS] [--depotdownloader PATH]
+                   [--max-threads N] [--username USERNAME]
+                   [--password PASSWORD] [--log-run] [--no-validate]
+                   [--keep-going] [--dry-run] [--json] [--quiet]
+                   [--cellid CELLID] [--lancache] [--max-downloads N]
+                   [--app-id N] [--depot DEPOT:MANIFEST] [--depot-file PATH]
+                   [app]
+
+positional arguments:
+  app                   an app id, or a game name to look up
+
+options:
+  -h, --help            show this help message and exit
+  --manifest-source {mirror,archive,cdn,auto}
+                        where to fetch a manifest the package does not carry:
+                        'mirror' (one HTTPS GET, no fallback), 'archive' (the
+                        Internet Archive's snapshot of ManifestHub -- a second
+                        host with no key, keyed by app id), 'cdn' (a request
+                        code from a third-party service, then the manifest
+                        from Valve's own content host), or 'auto' (the default
+                        -- the mirror, then the archive, then the content
+                        host, and each later one only when the one before it
+                        said it did not have that build rather than that it
+                        could not answer)
+  --provider PROVIDER   ryuu, hubcap, local, or a path to a package directory
+                        / .zip / .lua (default: the first configured of ryuu
+                        then hubcap)
+  --out OUT             where downloads go (default: {ROOT})
+  --allow-in-steam-library
+                        allow --out inside a directory that has a steamapps/.
+                        Nothing is ever written inside steamapps/ -- a
+                        download lands in <out>/<installdir> -- but Steam and
+                        the disk will disagree about what the library
+                        contains, so this is opt-in
+  --os {windows,linux,macos}
+                        which platform's content to fetch (default: windows,
+                        so a Linux host can fetch Windows builds)
+  --branch BRANCH       branch to fetch (default: public)
+  --emit {files,library}
+                        files: depot contents only. library: also write an
+                        appmanifest and register it in a Steam library
+                        (default: files)
+  --only ONLY           comma-separated depot ids to fetch
+  --exclude EXCLUDE     comma-separated depot ids to skip
+  --include-language    also fetch language depots
+  --depotkey HEX        a 64-hex depot key, for a package whose lua carries
+                        none
+  --keys-file PATH      a key.vdf of 'depot;key' lines
+  --allow-suspect-key   use a key from the community database even though it
+                        cannot be told apart from a content hash
+  --no-config-vdf       do not read depot keys from Steam's config.vdf
+  --no-keydb            do not read the community key database
+  --no-manifesthub      do not cross-check community keys against ManifestHub.
+                        By default a pool key that ManifestHub also publishes
+                        is usable without --allow-suspect-key; a disagreement
+                        keeps the pool value and stays suspect
+  --entitlement {auto,on,off}
+                        consult the Steam install for a depot key this package
+                        does not carry. off (the default): never. auto: use
+                        the component if it is already installed. on: install
+                        it first, which writes a lua into the Steam install
+  --app-info            ask Steam for the app's depot metadata. Buys depot
+                        names and oslist, which platform filtering otherwise
+                        has to guess at, at the cost of a round trip and a
+                        working steamcmd
+  --steam-root STEAM_ROOT
+                        the Steam install to write the lua into
+  --library LIBRARY     a Steam library root for --emit library
+  --connections CONNECTIONS
+                        concurrent chunk downloads per depot. This and --max-
+                        threads are the same knob: both reach
+                        DepotDownloaderMod's -max-downloads, and --max-threads
+                        wins if both are given. Omit both to leave the tool's
+                        own default alone
+  --depotdownloader PATH
+                        a DepotDownloaderMod executable, for a second install
+                        or a build this did not download. One process is
+                        started per depot: its -manifestfile takes a single
+                        manifest, so depots cannot be batched into one process
+  --max-threads N       DepotDownloaderMod's own thread count; 0 leaves its
+                        default alone
+  --username USERNAME   Steam account to authenticate with. Omit to use the
+                        credentials already on this machine
+  --password PASSWORD   Steam password. Prefer ZC_STEAM_PASS or
+                        ~/.steam/credentials: a flag is visible to every
+                        process on the box
+  --log-run             append one JSONL line per depot to
+                        <out>/.zaku/logs/<appid>-<time>.jsonl. Records which
+                        depots and builds were fetched; never records key
+                        values
+  --no-validate         trust a file of the right size without re-hashing it.
+                        Faster on a resume, and wrong on a partial one: depot
+                        files are preallocated, so size proves nothing
+  --keep-going          carry on with the next depot after one fails
+  --dry-run             print the plan and stop
+  --json                machine-readable result on stdout; everything else
+                        stays on stderr
+  --quiet               less output
+  --cellid CELLID       CDN cell to fetch from. Omit for the one Steam
+                        suggests; set it to pick a nearer edge, which is the
+                        one download setting that can change the speed
+                        materially on a fast line
+  --lancache            use a LAN cache if one is configured. No effect on a
+                        first fetch -- it only has something to serve on a re-
+                        download
+  --max-downloads N     same knob as --max-threads, under the name the flag
+                        has on the binary. Whichever is given, this command
+                        says which it used
+  --app-id N            the app these depots belong to. Required:
+                        DepotDownloaderMod addresses the CDN session by app,
+                        and a depot id does not imply its app
+  --depot DEPOT:MANIFEST
+                        a depot:manifest pair, repeatable, e.g.
+                        4783782:2652132447606849432
+  --depot-file PATH     a file of depot:manifest pairs, one per line
+"####,
     ),
     (
         "harvest",
-        "usage: zaku harvest [-h] [--library LIBRARY] [--json] [--quiet]\n                    [--max-running MAX_RUNNING]\n\noptions:\n  -h, --help            show this help message and exit\n  --library LIBRARY     a Steam library root, or its steamapps folder\n  --json                machine-readable result on stdout; everything else\n                        stays on stderr\n  --quiet               less output\n  --max-running MAX_RUNNING\n                        how many downloads at once (default: 2)\n",
+        r####"usage: zaku harvest [-h] [--library LIBRARY] [--json] [--quiet]
+                    [--max-running MAX_RUNNING]
+
+options:
+  -h, --help            show this help message and exit
+  --library LIBRARY     a Steam library root, or its steamapps folder
+  --json                machine-readable result on stdout; everything else
+                        stays on stderr
+  --quiet               less output
+  --max-running MAX_RUNNING
+                        how many downloads at once (default: 2)
+"####,
     ),
     (
         "info",
-        "usage: zaku info [-h] [--folder FOLDER] [--branch BRANCH] [--out OUT]\n                 [--include-shared] [--validate] [--dry-run]\n                 [--steam-user STEAM_USER] [--steam-pass STEAM_PASS]\n                 [--steamcmd STEAMCMD] [--depotdownloader DEPOTDOWNLOADER]\n                 [--steam-home STEAM_HOME] [--json] [--quiet]\n                 [--max-running MAX_RUNNING] [--all]\n                 [app]\n\npositional arguments:\n  app                   an app id, or a game name to look up\n\noptions:\n  -h, --help            show this help message and exit\n  --folder FOLDER       a directory the game is installed in; proved from\n                        rather than searched for\n  --branch BRANCH       branch to fetch (default: public)\n  --out OUT             where downloads go (default: rec-home[..]zakuro-depots)\n  --include-shared      also fetch shared config depots (ids under 1000),\n                        which are not needed to run the game\n  --validate            re-check every file against its manifest (slow)\n  --dry-run             work out the plan and stop\n  --steam-user STEAM_USER\n                        Steam username; blank means anonymous\n  --steam-pass STEAM_PASS\n                        Steam password; leave blank to let Steam Guard prompt\n  --steamcmd STEAMCMD   path to steamcmd\n  --depotdownloader DEPOTDOWNLOADER\n                        path to DepotDownloader\n  --steam-home STEAM_HOME\n                        where steamcmd keeps its own library metadata\n  --json                machine-readable result on stdout; everything else\n                        stays on stderr\n  --quiet               less output\n  --max-running MAX_RUNNING\n                        how many downloads at once (default: 2)\n  --all                 include shared config depots in the table\n",
+        r####"usage: zaku info [-h] [--folder FOLDER] [--branch BRANCH] [--out OUT]
+                 [--include-shared] [--validate] [--dry-run]
+                 [--steam-user STEAM_USER] [--steam-pass STEAM_PASS]
+                 [--steamcmd STEAMCMD] [--depotdownloader DEPOTDOWNLOADER]
+                 [--steam-home STEAM_HOME] [--json] [--quiet]
+                 [--max-running MAX_RUNNING] [--all]
+                 [app]
+
+positional arguments:
+  app                   an app id, or a game name to look up
+
+options:
+  -h, --help            show this help message and exit
+  --folder FOLDER       a directory the game is installed in; proved from
+                        rather than searched for
+  --branch BRANCH       branch to fetch (default: public)
+  --out OUT             where downloads go (default: {ROOT})
+  --include-shared      also fetch shared config depots (ids under 1000),
+                        which are not needed to run the game
+  --validate            re-check every file against its manifest (slow)
+  --dry-run             work out the plan and stop
+  --steam-user STEAM_USER
+                        Steam username; blank means anonymous
+  --steam-pass STEAM_PASS
+                        Steam password; leave blank to let Steam Guard prompt
+  --steamcmd STEAMCMD   path to steamcmd
+  --depotdownloader DEPOTDOWNLOADER
+                        path to DepotDownloader
+  --steam-home STEAM_HOME
+                        where steamcmd keeps its own library metadata
+  --json                machine-readable result on stdout; everything else
+                        stays on stderr
+  --quiet               less output
+  --max-running MAX_RUNNING
+                        how many downloads at once (default: 2)
+  --all                 include shared config depots in the table
+"####,
     ),
     (
         "library",
-        "usage: zaku library [-h] [--app APPID] [--paths] [--json]\n\noptions:\n  -h, --help   show this help message and exit\n  --app APPID  every fetch of one app, oldest first, rather than the latest\n               one\n  --paths      resolve each recorded folder and say whether it is still there\n  --json       machine-readable on stdout; everything else on stderr\n",
+        r####"usage: zaku library [-h] [--app APPID] [--paths] [--json]
+
+options:
+  -h, --help   show this help message and exit
+  --app APPID  every fetch of one app, oldest first, rather than the latest
+               one
+  --paths      resolve each recorded folder and say whether it is still there
+  --json       machine-readable on stdout; everything else on stderr
+"####,
     ),
     (
         "licenses",
-        "usage: zaku licenses [-h] [--steam-user STEAM_USER] [--steam-pass STEAM_PASS]\n                     [--steamcmd STEAMCMD] [--depotdownloader DEPOTDOWNLOADER]\n                     [--steam-home STEAM_HOME] [--json] [--quiet]\n                     [--max-running MAX_RUNNING]\n\noptions:\n  -h, --help            show this help message and exit\n  --steam-user STEAM_USER\n                        Steam username; blank means anonymous\n  --steam-pass STEAM_PASS\n                        Steam password; leave blank to let Steam Guard prompt\n  --steamcmd STEAMCMD   path to steamcmd\n  --depotdownloader DEPOTDOWNLOADER\n                        path to DepotDownloader\n  --steam-home STEAM_HOME\n                        where steamcmd keeps its own library metadata\n  --json                machine-readable result on stdout; everything else\n                        stays on stderr\n  --quiet               less output\n  --max-running MAX_RUNNING\n                        how many downloads at once (default: 2)\n",
+        r####"usage: zaku licenses [-h] [--steam-user STEAM_USER] [--steam-pass STEAM_PASS]
+                     [--steamcmd STEAMCMD] [--depotdownloader DEPOTDOWNLOADER]
+                     [--steam-home STEAM_HOME] [--json] [--quiet]
+                     [--max-running MAX_RUNNING]
+
+options:
+  -h, --help            show this help message and exit
+  --steam-user STEAM_USER
+                        Steam username; blank means anonymous
+  --steam-pass STEAM_PASS
+                        Steam password; leave blank to let Steam Guard prompt
+  --steamcmd STEAMCMD   path to steamcmd
+  --depotdownloader DEPOTDOWNLOADER
+                        path to DepotDownloader
+  --steam-home STEAM_HOME
+                        where steamcmd keeps its own library metadata
+  --json                machine-readable result on stdout; everything else
+                        stays on stderr
+  --quiet               less output
+  --max-running MAX_RUNNING
+                        how many downloads at once (default: 2)
+"####,
     ),
     (
         "luatools",
-        "usage: zaku luatools [-h] [--steam-user STEAM_USER] [--steam-pass STEAM_PASS]\n                     [--steamcmd STEAMCMD] [--depotdownloader DEPOTDOWNLOADER]\n                     [--steam-home STEAM_HOME] [--json] [--quiet]\n                     [--max-running MAX_RUNNING] [--cellid CELLID]\n                     [--lancache] [--max-downloads N]\n                     [--manifest-source {mirror,archive,cdn,auto}] [--os OS]\n                     [--all-platforms] [--app APP] [--out OUT]\n                     [--branch BRANCH] [--public] [--login]\n                     [--config-vdf PATH] [--no-config-vdf] [--keep-going]\n                     [--validate] [--max-threads MAX_THREADS] [--dry-run]\n                     package\n\npositional arguments:\n  package               the <appid>.zip LuaTools serves, or an unpacked\n                        folder, a .lua or a .manifest\n\noptions:\n  -h, --help            show this help message and exit\n  --steam-user STEAM_USER\n                        Steam username; blank means anonymous\n  --steam-pass STEAM_PASS\n                        Steam password; leave blank to let Steam Guard prompt\n  --steamcmd STEAMCMD   path to steamcmd\n  --depotdownloader DEPOTDOWNLOADER\n                        path to DepotDownloader\n  --steam-home STEAM_HOME\n                        where steamcmd keeps its own library metadata\n  --json                machine-readable result on stdout; everything else\n                        stays on stderr\n  --quiet               less output\n  --max-running MAX_RUNNING\n                        how many downloads at once (default: 2)\n  --cellid CELLID       CDN cell to fetch from. Omit for the one Steam\n                        suggests; set it to pick a nearer edge, which is the\n                        one download setting that can change the speed\n                        materially on a fast line\n  --lancache            use a LAN cache if one is configured. No effect on a\n                        first fetch -- it only has something to serve on a re-\n                        download\n  --max-downloads N     same knob as --max-threads, under the name the flag\n                        has on the binary. Whichever is given, this command\n                        says which it used\n  --manifest-source {mirror,archive,cdn,auto}\n                        where to fetch a manifest the package does not carry:\n                        'mirror' (one HTTPS GET, no fallback), 'archive' (the\n                        Internet Archive's snapshot of ManifestHub -- a second\n                        host with no key, keyed by app id), 'cdn' (a request\n                        code from a third-party service, then the manifest\n                        from Valve's own content host), or 'auto' (the default\n                        -- the mirror, then the archive, then the content\n                        host, and each later one only when the one before it\n                        said it did not have that build rather than that it\n                        could not answer)\n  --os OS               keep only the depots whose name says they hold content\n                        for this platform (windows, linux, macos). Empty keeps\n                        everything, which is what it did until this flag\n                        existed -- so `fixes --fetch` fetched whatever the lua\n                        pinned, including a `[(linux, 64-bit)]` depot, at the\n                        cost of bandwidth, disk and one of the service's 25\n                        fetches a day. A depot whose name carries no platform\n                        word is KEPT; only one the name positively places\n                        elsewhere is dropped\n  --all-platforms       keep every platform's depots, whatever --os says\n  --app APP             app id, when the package has no lua that names one\n  --out OUT             where downloads go (default: rec-home[..]zakuro-depots)\n  --branch BRANCH       branch to read the current manifest from, with\n                        --public\n  --public              ask steamcmd what the app currently ships and prefer\n                        that over a commented pin; needs steamcmd and network\n  --login               download as the logged-in account instead of\n                        anonymously; for depots needing an entitlement rather\n                        than only a key\n  --config-vdf PATH     a Steam config[..]config.vdf to read depot keys from\n                        (default: looked for in the usual places)\n  --no-config-vdf       use only the keys in the lua\n  --keep-going          carry on with the next depot after one fails\n  --validate            re-check every file even on a fresh destination\n  --max-threads MAX_THREADS\n                        concurrent chunk downloads per depot\n  --dry-run             work out the plan and stop\n",
+        r####"usage: zaku luatools [-h] [--steam-user STEAM_USER] [--steam-pass STEAM_PASS]
+                     [--steamcmd STEAMCMD] [--depotdownloader DEPOTDOWNLOADER]
+                     [--steam-home STEAM_HOME] [--json] [--quiet]
+                     [--max-running MAX_RUNNING] [--cellid CELLID]
+                     [--lancache] [--max-downloads N]
+                     [--manifest-source {mirror,archive,cdn,auto}] [--os OS]
+                     [--all-platforms] [--app APP] [--out OUT]
+                     [--branch BRANCH] [--public] [--login]
+                     [--config-vdf PATH] [--no-config-vdf] [--keep-going]
+                     [--validate] [--max-threads MAX_THREADS] [--dry-run]
+                     package
+
+positional arguments:
+  package               the <appid>.zip LuaTools serves, or an unpacked
+                        folder, a .lua or a .manifest
+
+options:
+  -h, --help            show this help message and exit
+  --steam-user STEAM_USER
+                        Steam username; blank means anonymous
+  --steam-pass STEAM_PASS
+                        Steam password; leave blank to let Steam Guard prompt
+  --steamcmd STEAMCMD   path to steamcmd
+  --depotdownloader DEPOTDOWNLOADER
+                        path to DepotDownloader
+  --steam-home STEAM_HOME
+                        where steamcmd keeps its own library metadata
+  --json                machine-readable result on stdout; everything else
+                        stays on stderr
+  --quiet               less output
+  --max-running MAX_RUNNING
+                        how many downloads at once (default: 2)
+  --cellid CELLID       CDN cell to fetch from. Omit for the one Steam
+                        suggests; set it to pick a nearer edge, which is the
+                        one download setting that can change the speed
+                        materially on a fast line
+  --lancache            use a LAN cache if one is configured. No effect on a
+                        first fetch -- it only has something to serve on a re-
+                        download
+  --max-downloads N     same knob as --max-threads, under the name the flag
+                        has on the binary. Whichever is given, this command
+                        says which it used
+  --manifest-source {mirror,archive,cdn,auto}
+                        where to fetch a manifest the package does not carry:
+                        'mirror' (one HTTPS GET, no fallback), 'archive' (the
+                        Internet Archive's snapshot of ManifestHub -- a second
+                        host with no key, keyed by app id), 'cdn' (a request
+                        code from a third-party service, then the manifest
+                        from Valve's own content host), or 'auto' (the default
+                        -- the mirror, then the archive, then the content
+                        host, and each later one only when the one before it
+                        said it did not have that build rather than that it
+                        could not answer)
+  --os OS               keep only the depots whose name says they hold content
+                        for this platform (windows, linux, macos). Empty keeps
+                        everything, which is what it did until this flag
+                        existed -- so `fixes --fetch` fetched whatever the lua
+                        pinned, including a `[(linux, 64-bit)]` depot, at the
+                        cost of bandwidth, disk and one of the service's 25
+                        fetches a day. A depot whose name carries no platform
+                        word is KEPT; only one the name positively places
+                        elsewhere is dropped
+  --all-platforms       keep every platform's depots, whatever --os says
+  --app APP             app id, when the package has no lua that names one
+  --out OUT             where downloads go (default: {ROOT})
+  --branch BRANCH       branch to read the current manifest from, with
+                        --public
+  --public              ask steamcmd what the app currently ships and prefer
+                        that over a commented pin; needs steamcmd and network
+  --login               download as the logged-in account instead of
+                        anonymously; for depots needing an entitlement rather
+                        than only a key
+  --config-vdf PATH     a Steam config/config.vdf to read depot keys from
+                        (default: looked for in the usual places)
+  --no-config-vdf       use only the keys in the lua
+  --keep-going          carry on with the next depot after one fails
+  --validate            re-check every file even on a fresh destination
+  --max-threads MAX_THREADS
+                        concurrent chunk downloads per depot
+  --dry-run             work out the plan and stop
+"####,
     ),
     (
         "onlinefix",
-        "usage: zaku onlinefix [-h] [--name TITLE] [--search TEXT] [--keep PATH]\n                      [--dry-run] [--json]\n                      [game]\n\npositional arguments:\n  game           the game directory to install into\n\noptions:\n  -h, --help     show this help message and exit\n  --name TITLE   title to search for. Default: the folder's own name, which is\n                 right when it was named after the game\n  --search TEXT  only search, and list the ranked matches\n  --keep PATH    copy the downloaded archive here before it is deleted\n  --dry-run      unpack and list what would be written, then stop\n  --json\n",
+        r####"usage: zaku onlinefix [-h] [--name TITLE] [--search TEXT] [--keep PATH]
+                      [--dry-run] [--json]
+                      [game]
+
+positional arguments:
+  game           the game directory to install into
+
+options:
+  -h, --help     show this help message and exit
+  --name TITLE   title to search for. Default: the folder's own name, which is
+                 right when it was named after the game
+  --search TEXT  only search, and list the ranked matches
+  --keep PATH    copy the downloaded archive here before it is deleted
+  --dry-run      unpack and list what would be written, then stop
+  --json
+"####,
     ),
     (
         "owned",
-        "usage: zaku owned [-h] [--library LIBRARY] [--json] [--quiet]\n                  [--max-running MAX_RUNNING]\n\noptions:\n  -h, --help            show this help message and exit\n  --library LIBRARY     a Steam library root, or its steamapps folder\n  --json                machine-readable result on stdout; everything else\n                        stays on stderr\n  --quiet               less output\n  --max-running MAX_RUNNING\n                        how many downloads at once (default: 2)\n",
+        r####"usage: zaku owned [-h] [--library LIBRARY] [--json] [--quiet]
+                  [--max-running MAX_RUNNING]
+
+options:
+  -h, --help            show this help message and exit
+  --library LIBRARY     a Steam library root, or its steamapps folder
+  --json                machine-readable result on stdout; everything else
+                        stays on stderr
+  --quiet               less output
+  --max-running MAX_RUNNING
+                        how many downloads at once (default: 2)
+"####,
     ),
     (
         "plan",
-        "usage: zaku plan [-h] [--manifest-source {mirror,archive,cdn,auto}]\n                 [--provider PROVIDER] [--out OUT] [--allow-in-steam-library]\n                 [--os {windows,linux,macos}] [--branch BRANCH]\n                 [--emit {files,library}] [--only ONLY] [--exclude EXCLUDE]\n                 [--include-language] [--depotkey HEX] [--keys-file PATH]\n                 [--allow-suspect-key] [--no-config-vdf] [--no-keydb]\n                 [--no-manifesthub] [--entitlement {auto,on,off}] [--app-info]\n                 [--steam-root STEAM_ROOT] [--library LIBRARY]\n                 [--connections CONNECTIONS] [--depotdownloader PATH]\n                 [--max-threads N] [--username USERNAME] [--password PASSWORD]\n                 [--log-run] [--no-validate] [--keep-going] [--dry-run]\n                 [--json] [--quiet] [--cellid CELLID] [--lancache]\n                 [--max-downloads N]\n                 [app]\n\npositional arguments:\n  app                   an app id, or a game name to look up\n\noptions:\n  -h, --help            show this help message and exit\n  --manifest-source {mirror,archive,cdn,auto}\n                        where to fetch a manifest the package does not carry:\n                        'mirror' (one HTTPS GET, no fallback), 'archive' (the\n                        Internet Archive's snapshot of ManifestHub -- a second\n                        host with no key, keyed by app id), 'cdn' (a request\n                        code from a third-party service, then the manifest\n                        from Valve's own content host), or 'auto' (the default\n                        -- the mirror, then the archive, then the content\n                        host, and each later one only when the one before it\n                        said it did not have that build rather than that it\n                        could not answer)\n  --provider PROVIDER   ryuu, hubcap, local, or a path to a package directory\n                        [..] .zip [..] .lua (default: the first configured of ryuu\n                        then hubcap)\n  --out OUT             where downloads go (default: rec-home[..]zakuro-depots)\n  --allow-in-steam-library\n                        allow --out inside a directory that has a steamapps[..].\n                        Nothing is ever written inside steamapps[..] -- a\n                        download lands in <out>[..]<installdir> -- but Steam and\n                        the disk will disagree about what the library\n                        contains, so this is opt-in\n  --os {windows,linux,macos}\n                        which platform's content to fetch (default: windows,\n                        so a Linux host can fetch Windows builds)\n  --branch BRANCH       branch to fetch (default: public)\n  --emit {files,library}\n                        files: depot contents only. library: also write an\n                        appmanifest and register it in a Steam library\n                        (default: files)\n  --only ONLY           comma-separated depot ids to fetch\n  --exclude EXCLUDE     comma-separated depot ids to skip\n  --include-language    also fetch language depots\n  --depotkey HEX        a 64-hex depot key, for a package whose lua carries\n                        none\n  --keys-file PATH      a key.vdf of 'depot;key' lines\n  --allow-suspect-key   use a key from the community database even though it\n                        cannot be told apart from a content hash\n  --no-config-vdf       do not read depot keys from Steam's config.vdf\n  --no-keydb            do not read the community key database\n  --no-manifesthub      do not cross-check community keys against ManifestHub.\n                        By default a pool key that ManifestHub also publishes\n                        is usable without --allow-suspect-key; a disagreement\n                        keeps the pool value and stays suspect\n  --entitlement {auto,on,off}\n                        consult the Steam install for a depot key this package\n                        does not carry. off (the default): never. auto: use\n                        the component if it is already installed. on: install\n                        it first, which writes a lua into the Steam install\n  --app-info            ask Steam for the app's depot metadata. Buys depot\n                        names and oslist, which platform filtering otherwise\n                        has to guess at, at the cost of a round trip and a\n                        working steamcmd\n  --steam-root STEAM_ROOT\n                        the Steam install to write the lua into\n  --library LIBRARY     a Steam library root for --emit library\n  --connections CONNECTIONS\n                        concurrent chunk downloads per depot. This and --max-\n                        threads are the same knob: both reach\n                        DepotDownloaderMod's -max-downloads, and --max-threads\n                        wins if both are given. Omit both to leave the tool's\n                        own default alone\n  --depotdownloader PATH\n                        a DepotDownloaderMod executable, for a second install\n                        or a build this did not download. One process is\n                        started per depot: its -manifestfile takes a single\n                        manifest, so depots cannot be batched into one process\n  --max-threads N       DepotDownloaderMod's own thread count; 0 leaves its\n                        default alone\n  --username USERNAME   Steam account to authenticate with. Omit to use the\n                        credentials already on this machine\n  --password PASSWORD   Steam password. Prefer ZC_STEAM_PASS or\n                        ~[..].steam[..]credentials: a flag is visible to every\n                        process on the box\n  --log-run             append one JSONL line per depot to\n                        <out>[..].zaku[..]logs[..]<appid>-<time>.jsonl. Records which\n                        depots and builds were fetched; never records key\n                        values\n  --no-validate         trust a file of the right size without re-hashing it.\n                        Faster on a resume, and wrong on a partial one: depot\n                        files are preallocated, so size proves nothing\n  --keep-going          carry on with the next depot after one fails\n  --dry-run             print the plan and stop\n  --json                machine-readable result on stdout; everything else\n                        stays on stderr\n  --quiet               less output\n  --cellid CELLID       CDN cell to fetch from. Omit for the one Steam\n                        suggests; set it to pick a nearer edge, which is the\n                        one download setting that can change the speed\n                        materially on a fast line\n  --lancache            use a LAN cache if one is configured. No effect on a\n                        first fetch -- it only has something to serve on a re-\n                        download\n  --max-downloads N     same knob as --max-threads, under the name the flag\n                        has on the binary. Whichever is given, this command\n                        says which it used\n",
+        r####"usage: zaku plan [-h] [--manifest-source {mirror,archive,cdn,auto}]
+                 [--provider PROVIDER] [--out OUT] [--allow-in-steam-library]
+                 [--os {windows,linux,macos}] [--branch BRANCH]
+                 [--emit {files,library}] [--only ONLY] [--exclude EXCLUDE]
+                 [--include-language] [--depotkey HEX] [--keys-file PATH]
+                 [--allow-suspect-key] [--no-config-vdf] [--no-keydb]
+                 [--no-manifesthub] [--entitlement {auto,on,off}] [--app-info]
+                 [--steam-root STEAM_ROOT] [--library LIBRARY]
+                 [--connections CONNECTIONS] [--depotdownloader PATH]
+                 [--max-threads N] [--username USERNAME] [--password PASSWORD]
+                 [--log-run] [--no-validate] [--keep-going] [--dry-run]
+                 [--json] [--quiet] [--cellid CELLID] [--lancache]
+                 [--max-downloads N]
+                 [app]
+
+positional arguments:
+  app                   an app id, or a game name to look up
+
+options:
+  -h, --help            show this help message and exit
+  --manifest-source {mirror,archive,cdn,auto}
+                        where to fetch a manifest the package does not carry:
+                        'mirror' (one HTTPS GET, no fallback), 'archive' (the
+                        Internet Archive's snapshot of ManifestHub -- a second
+                        host with no key, keyed by app id), 'cdn' (a request
+                        code from a third-party service, then the manifest
+                        from Valve's own content host), or 'auto' (the default
+                        -- the mirror, then the archive, then the content
+                        host, and each later one only when the one before it
+                        said it did not have that build rather than that it
+                        could not answer)
+  --provider PROVIDER   ryuu, hubcap, local, or a path to a package directory
+                        / .zip / .lua (default: the first configured of ryuu
+                        then hubcap)
+  --out OUT             where downloads go (default: {ROOT})
+  --allow-in-steam-library
+                        allow --out inside a directory that has a steamapps/.
+                        Nothing is ever written inside steamapps/ -- a
+                        download lands in <out>/<installdir> -- but Steam and
+                        the disk will disagree about what the library
+                        contains, so this is opt-in
+  --os {windows,linux,macos}
+                        which platform's content to fetch (default: windows,
+                        so a Linux host can fetch Windows builds)
+  --branch BRANCH       branch to fetch (default: public)
+  --emit {files,library}
+                        files: depot contents only. library: also write an
+                        appmanifest and register it in a Steam library
+                        (default: files)
+  --only ONLY           comma-separated depot ids to fetch
+  --exclude EXCLUDE     comma-separated depot ids to skip
+  --include-language    also fetch language depots
+  --depotkey HEX        a 64-hex depot key, for a package whose lua carries
+                        none
+  --keys-file PATH      a key.vdf of 'depot;key' lines
+  --allow-suspect-key   use a key from the community database even though it
+                        cannot be told apart from a content hash
+  --no-config-vdf       do not read depot keys from Steam's config.vdf
+  --no-keydb            do not read the community key database
+  --no-manifesthub      do not cross-check community keys against ManifestHub.
+                        By default a pool key that ManifestHub also publishes
+                        is usable without --allow-suspect-key; a disagreement
+                        keeps the pool value and stays suspect
+  --entitlement {auto,on,off}
+                        consult the Steam install for a depot key this package
+                        does not carry. off (the default): never. auto: use
+                        the component if it is already installed. on: install
+                        it first, which writes a lua into the Steam install
+  --app-info            ask Steam for the app's depot metadata. Buys depot
+                        names and oslist, which platform filtering otherwise
+                        has to guess at, at the cost of a round trip and a
+                        working steamcmd
+  --steam-root STEAM_ROOT
+                        the Steam install to write the lua into
+  --library LIBRARY     a Steam library root for --emit library
+  --connections CONNECTIONS
+                        concurrent chunk downloads per depot. This and --max-
+                        threads are the same knob: both reach
+                        DepotDownloaderMod's -max-downloads, and --max-threads
+                        wins if both are given. Omit both to leave the tool's
+                        own default alone
+  --depotdownloader PATH
+                        a DepotDownloaderMod executable, for a second install
+                        or a build this did not download. One process is
+                        started per depot: its -manifestfile takes a single
+                        manifest, so depots cannot be batched into one process
+  --max-threads N       DepotDownloaderMod's own thread count; 0 leaves its
+                        default alone
+  --username USERNAME   Steam account to authenticate with. Omit to use the
+                        credentials already on this machine
+  --password PASSWORD   Steam password. Prefer ZC_STEAM_PASS or
+                        ~/.steam/credentials: a flag is visible to every
+                        process on the box
+  --log-run             append one JSONL line per depot to
+                        <out>/.zaku/logs/<appid>-<time>.jsonl. Records which
+                        depots and builds were fetched; never records key
+                        values
+  --no-validate         trust a file of the right size without re-hashing it.
+                        Faster on a resume, and wrong on a partial one: depot
+                        files are preallocated, so size proves nothing
+  --keep-going          carry on with the next depot after one fails
+  --dry-run             print the plan and stop
+  --json                machine-readable result on stdout; everything else
+                        stays on stderr
+  --quiet               less output
+  --cellid CELLID       CDN cell to fetch from. Omit for the one Steam
+                        suggests; set it to pick a nearer edge, which is the
+                        one download setting that can change the speed
+                        materially on a fast line
+  --lancache            use a LAN cache if one is configured. No effect on a
+                        first fetch -- it only has something to serve on a re-
+                        download
+  --max-downloads N     same knob as --max-threads, under the name the flag
+                        has on the binary. Whichever is given, this command
+                        says which it used
+"####,
     ),
     (
         "probe",
-        "usage: zaku probe [-h] [--json] [--quiet] [--max-running MAX_RUNNING] folder\n\npositional arguments:\n  folder\n\noptions:\n  -h, --help            show this help message and exit\n  --json                machine-readable result on stdout; everything else\n                        stays on stderr\n  --quiet               less output\n  --max-running MAX_RUNNING\n                        how many downloads at once (default: 2)\n",
+        r####"usage: zaku probe [-h] [--json] [--quiet] [--max-running MAX_RUNNING] folder
+
+positional arguments:
+  folder
+
+options:
+  -h, --help            show this help message and exit
+  --json                machine-readable result on stdout; everything else
+                        stays on stderr
+  --quiet               less output
+  --max-running MAX_RUNNING
+                        how many downloads at once (default: 2)
+"####,
     ),
     (
         "provider",
-        "usage: zaku provider [-h] [--json] [--quiet] [--max-running MAX_RUNNING]\n                     [--manifest-source {mirror,archive,cdn,auto}]\n                     [{list,status}]\n\npositional arguments:\n  {list,status}\n\noptions:\n  -h, --help            show this help message and exit\n  --json                machine-readable result on stdout; everything else\n                        stays on stderr\n  --quiet               less output\n  --max-running MAX_RUNNING\n                        how many downloads at once (default: 2)\n  --manifest-source {mirror,archive,cdn,auto}\n                        where to fetch a manifest the package does not carry:\n                        'mirror' (one HTTPS GET, no fallback), 'archive' (the\n                        Internet Archive's snapshot of ManifestHub -- a second\n                        host with no key, keyed by app id), 'cdn' (a request\n                        code from a third-party service, then the manifest\n                        from Valve's own content host), or 'auto' (the default\n                        -- the mirror, then the archive, then the content\n                        host, and each later one only when the one before it\n                        said it did not have that build rather than that it\n                        could not answer)\n",
+        r####"usage: zaku provider [-h] [--json] [--quiet] [--max-running MAX_RUNNING]
+                     [--manifest-source {mirror,archive,cdn,auto}]
+                     [{list,status}]
+
+positional arguments:
+  {list,status}
+
+options:
+  -h, --help            show this help message and exit
+  --json                machine-readable result on stdout; everything else
+                        stays on stderr
+  --quiet               less output
+  --max-running MAX_RUNNING
+                        how many downloads at once (default: 2)
+  --manifest-source {mirror,archive,cdn,auto}
+                        where to fetch a manifest the package does not carry:
+                        'mirror' (one HTTPS GET, no fallback), 'archive' (the
+                        Internet Archive's snapshot of ManifestHub -- a second
+                        host with no key, keyed by app id), 'cdn' (a request
+                        code from a third-party service, then the manifest
+                        from Valve's own content host), or 'auto' (the default
+                        -- the mirror, then the archive, then the content
+                        host, and each later one only when the one before it
+                        said it did not have that build rather than that it
+                        could not answer)
+"####,
     ),
     (
         "scan",
-        "usage: zaku scan [-h] [--list LIST] [--all-under DIR] [--json] [--quiet]\n                 [game ...]\n\npositional arguments:\n  game             one or more game directories\n\noptions:\n  -h, --help       show this help message and exit\n  --list LIST      a file of game directories, one per line, or - for standard\n                   input\n  --all-under DIR  every directory under DIR that holds an executable directly\n  --json           machine-readable on stdout; everything else on stderr\n  --quiet          less output\n",
+        r####"usage: zaku scan [-h] [--list LIST] [--all-under DIR] [--json] [--quiet]
+                 [game ...]
+
+positional arguments:
+  game             one or more game directories
+
+options:
+  -h, --help       show this help message and exit
+  --list LIST      a file of game directories, one per line, or - for standard
+                   input
+  --all-under DIR  every directory under DIR that holds an executable directly
+  --json           machine-readable on stdout; everything else on stderr
+  --quiet          less output
+"####,
     ),
     (
         "search",
-        "usage: zaku search [-h] [--json] [--quiet] [--max-running MAX_RUNNING]\n                   [--limit LIMIT]\n                   query\n\npositional arguments:\n  query\n\noptions:\n  -h, --help            show this help message and exit\n  --json                machine-readable result on stdout; everything else\n                        stays on stderr\n  --quiet               less output\n  --max-running MAX_RUNNING\n                        how many downloads at once (default: 2)\n  --limit LIMIT\n",
+        r####"usage: zaku search [-h] [--json] [--quiet] [--max-running MAX_RUNNING]
+                   [--limit LIMIT]
+                   query
+
+positional arguments:
+  query
+
+options:
+  -h, --help            show this help message and exit
+  --json                machine-readable result on stdout; everything else
+                        stays on stderr
+  --quiet               less output
+  --max-running MAX_RUNNING
+                        how many downloads at once (default: 2)
+  --limit LIMIT
+"####,
     ),
     (
         "tools",
-        "usage: zaku tools [-h] [--json] [--quiet] [--max-running MAX_RUNNING]\n                  [--force] [--no-steamcmd] [--no-depotdownloader]\n                  [{status,install,manifest}]\n\npositional arguments:\n  {status,install,manifest}\n\noptions:\n  -h, --help            show this help message and exit\n  --json                machine-readable result on stdout; everything else\n                        stays on stderr\n  --quiet               less output\n  --max-running MAX_RUNNING\n                        how many downloads at once (default: 2)\n  --force               re-fetch even if present\n  --no-steamcmd\n  --no-depotdownloader\n",
+        r####"usage: zaku tools [-h] [--json] [--quiet] [--max-running MAX_RUNNING]
+                  [--force] [--no-steamcmd] [--no-depotdownloader]
+                  [{status,install,manifest}]
+
+positional arguments:
+  {status,install,manifest}
+
+options:
+  -h, --help            show this help message and exit
+  --json                machine-readable result on stdout; everything else
+                        stays on stderr
+  --quiet               less output
+  --max-running MAX_RUNNING
+                        how many downloads at once (default: 2)
+  --force               re-fetch even if present
+  --no-steamcmd
+  --no-depotdownloader
+"####,
     ),
     (
         "tui",
-        "usage: zaku tui [-h] [--json] [--quiet] [--max-running MAX_RUNNING]\n                [--out OUT] [--no-colour] [--textual] [--render-once]\n                [--size SIZE] [--view {,sources,fixes,runs,creds}]\n\noptions:\n  -h, --help            show this help message and exit\n  --json                machine-readable result on stdout; everything else\n                        stays on stderr\n  --quiet               less output\n  --max-running MAX_RUNNING\n                        how many downloads at once (default: 2)\n  --out OUT             where downloads started from the interface should go\n  --no-colour, --no-color\n                        no colour at all: an ascii box and no gradient, which\n                        is also what a console without VT gets regardless\n  --textual             the widget front end: real scrolling, mouse and a live\n                        log. Needs the `textual` package installed\n  --render-once         print one frame and exit, for a pipe or a check\n  --size SIZE           COLSxROWS to lay the frame out for, with --render-once\n  --view {,sources,fixes,runs,creds}\n                        which view to draw, with --render-once: the page's\n                        tabs, which the terminal cycles with tab\n",
+        r####"usage: zaku tui [-h] [--json] [--quiet] [--max-running MAX_RUNNING]
+                [--out OUT] [--no-colour] [--textual] [--render-once]
+                [--size SIZE] [--view {,sources,fixes,runs,creds}]
+
+options:
+  -h, --help            show this help message and exit
+  --json                machine-readable result on stdout; everything else
+                        stays on stderr
+  --quiet               less output
+  --max-running MAX_RUNNING
+                        how many downloads at once (default: 2)
+  --out OUT             where downloads started from the interface should go
+  --no-colour, --no-color
+                        no colour at all: an ascii box and no gradient, which
+                        is also what a console without VT gets regardless
+  --textual             the widget front end: real scrolling, mouse and a live
+                        log. Needs the `textual` package installed
+  --render-once         print one frame and exit, for a pipe or a check
+  --size SIZE           COLSxROWS to lay the frame out for, with --render-once
+  --view {,sources,fixes,runs,creds}
+                        which view to draw, with --render-once: the page's
+                        tabs, which the terminal cycles with tab
+"####,
     ),
     (
         "upload",
-        "usage: zaku upload [-h] [--json] [--quiet] [--max-running MAX_RUNNING]\n                   [--to HOSTS] [--token TOKEN] [--timeout TIMEOUT]\n                   [--parallel N] [--hosts] [--status] [--dry-run]\n                   [PATH ...]\n\npositional arguments:\n  PATH                  one or more files, usually what `zaku archive` made\n\noptions:\n  -h, --help            show this help message and exit\n  --json                machine-readable result on stdout; everything else\n                        stays on stderr\n  --quiet               less output\n  --max-running MAX_RUNNING\n                        how many downloads at once (default: 2)\n  --to HOSTS            comma-separated hosts: fileditch, 0807, dropdrive,\n                        vikingfile, filesyard, origrid. Default: every host\n                        this can send to, which is the point of having more\n                        than one\n  --token TOKEN         login token for hosts that take one; otherwise the key\n                        stored in the page's Keys view, or $ZAKU_UPLOAD_TOKEN.\n                        Sent in a header only, never in a URL\n  --timeout TIMEOUT     seconds per socket operation (default: 60)\n  --parallel N          parts in flight at once, where a host hands out one\n                        URL per part (default: 4; 1 sends them one at a time,\n                        16 is the ceiling)\n  --hosts               list the hosts and whether they can be uploaded to\n  --status              ask matchaup.my whether each host is up right now, and\n                        print it beside the host table. One slow request\n                        covers every host; one it published no check for is\n                        `unknown`, not `down`, and a feed that cannot be read\n                        exits 2\n  --dry-run             resolve the hosts and check the limits, and stop\n",
+        r####"usage: zaku upload [-h] [--json] [--quiet] [--max-running MAX_RUNNING]
+                   [--to HOSTS] [--token TOKEN] [--timeout TIMEOUT]
+                   [--parallel N] [--hosts] [--status] [--dry-run]
+                   [PATH ...]
+
+positional arguments:
+  PATH                  one or more files, usually what `zaku archive` made
+
+options:
+  -h, --help            show this help message and exit
+  --json                machine-readable result on stdout; everything else
+                        stays on stderr
+  --quiet               less output
+  --max-running MAX_RUNNING
+                        how many downloads at once (default: 2)
+  --to HOSTS            comma-separated hosts: fileditch, 0807, dropdrive,
+                        vikingfile, filesyard, origrid. Default: every host
+                        this can send to, which is the point of having more
+                        than one
+  --token TOKEN         login token for hosts that take one; otherwise the key
+                        stored in the page's Keys view, or $ZAKU_UPLOAD_TOKEN.
+                        Sent in a header only, never in a URL
+  --timeout TIMEOUT     seconds per socket operation (default: 60)
+  --parallel N          parts in flight at once, where a host hands out one
+                        URL per part (default: 4; 1 sends them one at a time,
+                        16 is the ceiling)
+  --hosts               list the hosts and whether they can be uploaded to
+  --status              ask matchaup.my whether each host is up right now, and
+                        print it beside the host table. One slow request
+                        covers every host; one it published no check for is
+                        `unknown`, not `down`, and a feed that cannot be read
+                        exits 2
+  --dry-run             resolve the hosts and check the limits, and stop
+"####,
     ),
     (
         "verify",
-        "usage: zaku verify [-h] [--folder FOLDER] [--branch BRANCH] [--out OUT]\n                   [--include-shared] [--validate] [--dry-run]\n                   [--steam-user STEAM_USER] [--steam-pass STEAM_PASS]\n                   [--steamcmd STEAMCMD] [--depotdownloader DEPOTDOWNLOADER]\n                   [--steam-home STEAM_HOME] [--json] [--quiet]\n                   [--max-running MAX_RUNNING] [--include-language]\n                   [--depot-ids A,B,C] [--skip-depot A,B,C] [--public]\n                   [app]\n\npositional arguments:\n  app                   an app id, or a game name to look up\n\noptions:\n  -h, --help            show this help message and exit\n  --folder FOLDER       a directory the game is installed in; proved from\n                        rather than searched for\n  --branch BRANCH       branch to fetch (default: public)\n  --out OUT             where downloads go (default: rec-home[..]zakuro-depots)\n  --include-shared      also fetch shared config depots (ids under 1000),\n                        which are not needed to run the game\n  --validate            re-check every file against its manifest (slow)\n  --dry-run             work out the plan and stop\n  --steam-user STEAM_USER\n                        Steam username; blank means anonymous\n  --steam-pass STEAM_PASS\n                        Steam password; leave blank to let Steam Guard prompt\n  --steamcmd STEAMCMD   path to steamcmd\n  --depotdownloader DEPOTDOWNLOADER\n                        path to DepotDownloader\n  --steam-home STEAM_HOME\n                        where steamcmd keeps its own library metadata\n  --json                machine-readable result on stdout; everything else\n                        stays on stderr\n  --quiet               less output\n  --max-running MAX_RUNNING\n                        how many downloads at once (default: 2)\n  --include-language    also check language depots\n  --depot-ids A,B,C     check only these depot ids\n  --skip-depot A,B,C    do not check these depot ids\n  --public              also ask steamcmd what the app currently ships, so a\n                        folder whose build has moved on says so; needs\n                        steamcmd and network, and is off by default because a\n                        folder carrying its own build record is verified\n                        without it\n",
+        r####"usage: zaku verify [-h] [--folder FOLDER] [--branch BRANCH] [--out OUT]
+                   [--include-shared] [--validate] [--dry-run]
+                   [--steam-user STEAM_USER] [--steam-pass STEAM_PASS]
+                   [--steamcmd STEAMCMD] [--depotdownloader DEPOTDOWNLOADER]
+                   [--steam-home STEAM_HOME] [--json] [--quiet]
+                   [--max-running MAX_RUNNING] [--include-language]
+                   [--depot-ids A,B,C] [--skip-depot A,B,C] [--public]
+                   [app]
+
+positional arguments:
+  app                   an app id, or a game name to look up
+
+options:
+  -h, --help            show this help message and exit
+  --folder FOLDER       a directory the game is installed in; proved from
+                        rather than searched for
+  --branch BRANCH       branch to fetch (default: public)
+  --out OUT             where downloads go (default: {ROOT})
+  --include-shared      also fetch shared config depots (ids under 1000),
+                        which are not needed to run the game
+  --validate            re-check every file against its manifest (slow)
+  --dry-run             work out the plan and stop
+  --steam-user STEAM_USER
+                        Steam username; blank means anonymous
+  --steam-pass STEAM_PASS
+                        Steam password; leave blank to let Steam Guard prompt
+  --steamcmd STEAMCMD   path to steamcmd
+  --depotdownloader DEPOTDOWNLOADER
+                        path to DepotDownloader
+  --steam-home STEAM_HOME
+                        where steamcmd keeps its own library metadata
+  --json                machine-readable result on stdout; everything else
+                        stays on stderr
+  --quiet               less output
+  --max-running MAX_RUNNING
+                        how many downloads at once (default: 2)
+  --include-language    also check language depots
+  --depot-ids A,B,C     check only these depot ids
+  --skip-depot A,B,C    do not check these depot ids
+  --public              also ask steamcmd what the app currently ships, so a
+                        folder whose build has moved on says so; needs
+                        steamcmd and network, and is off by default because a
+                        folder carrying its own build record is verified
+                        without it
+"####,
+    ),
+    (
+        "web",
+        r####"usage: zaku web [-h] [--json] [--quiet] [--max-running MAX_RUNNING]
+                [--host HOST] [--port PORT] [--token TOKEN] [--out OUT]
+
+options:
+  -h, --help            show this help message and exit
+  --json                machine-readable result on stdout; everything else
+                        stays on stderr
+  --quiet               less output
+  --max-running MAX_RUNNING
+                        how many downloads at once (default: 2)
+  --host HOST           address to bind (default: loopback only, which is the
+                        only safe default for something that patches games)
+  --port PORT           port to bind; 0 takes any free one (default: 8074)
+  --token TOKEN         require this token on every request; $ZAKU_TOKEN
+                        otherwise. Worth setting for anything but loopback
+  --out OUT             where downloads started from this page should go.
+                        Inherited rather than declared, and that is the whole
+                        fix: `build_parser` applies a config file's defaults
+                        to every parser it *builds*, and a subparser created
+                        straight with `sub.add_parser` is not one of them --
+                        only the top-level parser and every parent from
+                        `shared()` are. A flag declared on the subparser alone
+                        would therefore never see the config, so the server
+                        would hand every job `~/zakuro-depots` while the
+                        command line wrote to `C:/Games`, and nothing would
+                        say so. `--max-running` rides in on the `out` parent,
+                        and that is the cap the page's RHYTHM dial reads.
+"####,
     ),
 ];
 
-pub fn subcommand(name: &str) -> Option<&'static str> {
+/// The default download root: `Path.home() / "zakuro-depots"`, as Python prints it.
+pub fn default_root() -> String {
+    let home = crate::units::home_dir().unwrap_or_default();
+    if home.is_empty() {
+        return "zakuro-depots".to_string();
+    }
+    crate::units::join_path(&home, "zakuro-depots")
+}
+
+/// `textwrap.wrap(text, width)` for the one help line that holds a path: break at
+/// spaces and after hyphens, split a word wider than the line.
+fn wrap(text: &str, width: usize) -> Vec<String> {
+    let mut pieces: Vec<(String, bool)> = Vec::new();
+    for word in text.split(' ') {
+        let mut piece = String::new();
+        let mut first = true;
+        for ch in word.chars() {
+            piece.push(ch);
+            if ch == '-' {
+                pieces.push((std::mem::take(&mut piece), first));
+                first = false;
+            }
+        }
+        if !piece.is_empty() {
+            pieces.push((piece, first));
+        }
+    }
+    let mut lines: Vec<String> = Vec::new();
+    let mut cur = String::new();
+    for (piece, needs_space) in pieces {
+        let sep = if cur.is_empty() || !needs_space { 0 } else { 1 };
+        if cur.chars().count() + sep + piece.chars().count() <= width {
+            if sep == 1 {
+                cur.push(' ');
+            }
+            cur.push_str(&piece);
+            continue;
+        }
+        if !cur.is_empty() {
+            lines.push(std::mem::take(&mut cur));
+        }
+        let mut rest = piece.as_str();
+        while rest.chars().count() > width {
+            let cut = rest
+                .char_indices()
+                .nth(width)
+                .map(|(idx, _)| idx)
+                .unwrap_or(rest.len());
+            lines.push(rest[..cut].to_string());
+            rest = &rest[cut..];
+        }
+        cur.push_str(rest);
+    }
+    if !cur.is_empty() {
+        lines.push(cur);
+    }
+    lines
+}
+
+/// Fills `{ROOT}` with the runtime default root and rewraps its help line the way
+/// argparse wraps at 78 columns (help column 24, so help width 54).
+fn render(template: &str) -> String {
+    if !template.contains("{ROOT}") {
+        return template.to_string();
+    }
+    let root = default_root();
+    let heading = "  --out OUT             ";
+    let body = format!("where downloads go (default: {root})");
+    let wrapped = wrap(&body, 54).join(&format!("\n{}", " ".repeat(24)));
+    let old = format!("{heading}where downloads go (default: {{ROOT}})");
+    template.replace(&old, &format!("{heading}{wrapped}"))
+}
+
+pub fn subcommand(name: &str) -> Option<String> {
     SUBCOMMANDS
         .iter()
         .find(|(n, _)| *n == name)
-        .map(|(_, t)| *t)
+        .map(|(_, t)| render(t))
 }

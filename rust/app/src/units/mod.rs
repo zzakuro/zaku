@@ -9,6 +9,8 @@ mod archive;
 mod auth;
 mod autopatch;
 mod batch;
+pub use common::{expand_user, home_dir, join_path, norm_path};
+pub use config::config_file;
 mod common;
 mod config;
 mod crackzip;

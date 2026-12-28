@@ -15,7 +15,7 @@ use super::common::{
 pub(crate) fn show_help(command: &str) -> ExitCode {
     match crate::help_text::subcommand(command) {
         Some(text) => {
-            out_text(text);
+            out_text(&text);
             ExitCode::SUCCESS
         }
         None => {
@@ -27,7 +27,7 @@ pub(crate) fn show_help(command: &str) -> ExitCode {
 
 /// argparse's usage error: the usage block, then `<prog>: error: <message>`.
 pub(crate) fn usage_error(command: &str, prog: &str, message: &str) -> ExitCode {
-    let text = crate::help_text::subcommand(command).unwrap_or("");
+    let text = crate::help_text::subcommand(command).unwrap_or_default();
     let usage = text.split("\n\n").next().unwrap_or("").to_string();
     err_line(&usage);
     err_line(&format!("{prog}: error: {message}"));

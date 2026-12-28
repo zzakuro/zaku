@@ -131,12 +131,25 @@ fn invalid_command(command: &str) -> ExitCode {
     ))
 }
 
-/// `load_config` errors before any command runs: a missing, unreadable or invalid config file
-/// stops the run. The file's defaults are read on the original route only; commands here use
-/// their flags, the platform config home and the environment.
-fn check_config(tokens: &[String]) -> Result<Vec<String>, ExitCode> {
+type ConfigMap = Vec<(&'static str, serde_json::Value)>;
+
+fn truthy(value: &serde_json::Value) -> bool {
+    match value {
+        serde_json::Value::Null => false,
+        serde_json::Value::Bool(flag) => *flag,
+        serde_json::Value::Number(number) => number.as_f64().is_some_and(|n| n != 0.0),
+        serde_json::Value::String(text) => !text.is_empty(),
+        serde_json::Value::Array(items) => !items.is_empty(),
+        serde_json::Value::Object(map) => !map.is_empty(),
+    }
+}
+
+/// `load_config`: the config file's path and its flattened defaults.
+/// The path is `--config`, then `ZAKURO_CONFIG`, then the platform config home,
+/// then `./config.json`. Errors stop the run before any command starts.
+fn load_config(tokens: &[String]) -> Result<(Vec<String>, Option<String>, ConfigMap), ExitCode> {
     let mut rest: Vec<String> = Vec::new();
-    let mut path: Option<String> = None;
+    let mut path = String::new();
     let mut index = 0;
     while index < tokens.len() {
         let token = &tokens[index];
@@ -144,22 +157,47 @@ fn check_config(tokens: &[String]) -> Result<Vec<String>, ExitCode> {
             let Some(value) = tokens.get(index + 1) else {
                 return Err(root_error("argument --config: expected one argument"));
             };
-            path = Some(value.clone());
+            path = value.clone();
             index += 2;
             continue;
         }
         if let Some(value) = token.strip_prefix("--config=") {
-            path = Some(value.to_string());
+            path = value.to_string();
             index += 1;
             continue;
         }
         rest.push(token.clone());
         index += 1;
     }
-    let Some(path) = path else {
-        return Ok(rest);
+    let mut found: Option<String> = None;
+    if !path.is_empty() {
+        found = Some(path);
+    } else {
+        let named = std::env::var("ZAKURO_CONFIG").unwrap_or_default();
+        let named = named.trim();
+        if !named.is_empty() {
+            found = Some(named.to_string());
+        }
+    }
+    if found.is_none() {
+        let platform = units::config_file();
+        if std::path::Path::new(&platform).is_file() {
+            found = Some(platform);
+        }
+    }
+    if found.is_none()
+        && let Ok(cwd) = std::env::current_dir()
+    {
+        let local = cwd.join("config.json");
+        if local.is_file() {
+            found = Some(local.to_string_lossy().into_owned());
+        }
+    }
+    let Some(path) = found else {
+        return Ok((rest, None, Vec::new()));
     };
-    match std::fs::read_to_string(&path) {
+    let read_path = units::expand_user(&path);
+    let text = match std::fs::read_to_string(&read_path) {
         Err(error) => {
             let errno = error.raw_os_error().unwrap_or(0);
             let message = match errno {
@@ -168,37 +206,194 @@ fn check_config(tokens: &[String]) -> Result<Vec<String>, ExitCode> {
                 21 => "Is a directory".to_string(),
                 _ => error.to_string(),
             };
+            let native = units::norm_path(&read_path);
             root_error_line(&format!(
                 "cannot read config {path}: [Errno {errno}] {message}: {}",
-                py_repr_text(&path)
+                py_repr_text(&native)
             ));
-            Err(ExitCode::from(1))
+            return Err(ExitCode::from(1));
         }
-        Ok(text) => match serde_json::from_str::<serde_json::Value>(&text) {
-            Err(error) => {
-                root_error_line(&format!("{path} is not valid JSON: {error}"));
-                Err(ExitCode::from(1))
-            }
-            Ok(serde_json::Value::Object(_)) => Ok(rest),
-            Ok(other) => {
-                let kind = match other {
-                    serde_json::Value::Array(_) => "list",
-                    serde_json::Value::String(_) => "str",
-                    serde_json::Value::Bool(_) => "bool",
-                    serde_json::Value::Number(_) => {
-                        if other.is_i64() || other.is_u64() {
-                            "int"
-                        } else {
-                            "float"
-                        }
+        Ok(text) => text,
+    };
+    let raw = match serde_json::from_str::<serde_json::Value>(&text) {
+        Err(error) => {
+            root_error_line(&format!("{path} is not valid JSON: {error}"));
+            return Err(ExitCode::from(1));
+        }
+        Ok(serde_json::Value::Object(map)) => map,
+        Ok(other) => {
+            let kind = match other {
+                serde_json::Value::Array(_) => "list",
+                serde_json::Value::String(_) => "str",
+                serde_json::Value::Bool(_) => "bool",
+                serde_json::Value::Number(_) => {
+                    if other.is_i64() || other.is_u64() {
+                        "int"
+                    } else {
+                        "float"
                     }
-                    _ => "NoneType",
-                };
-                root_error_line(&format!("{path} must hold a JSON object, not {kind}"));
-                Err(ExitCode::from(1))
-            }
-        },
+                }
+                _ => "NoneType",
+            };
+            root_error_line(&format!("{path} must hold a JSON object, not {kind}"));
+            return Err(ExitCode::from(1));
+        }
+    };
+    let mut defaults: ConfigMap = Vec::new();
+    if let Some(root) = raw.get("root")
+        && truthy(root)
+    {
+        defaults.push(("out", root.clone()));
     }
+    let pairs = [
+        ("steam", "steamcmd", "steamcmd"),
+        ("steam", "home", "steam_home"),
+        ("depotdownloader", "path", "depotdownloader"),
+        ("library", "path", "library"),
+        ("defaults", "branch", "branch"),
+        ("defaults", "include_shared", "include_shared"),
+        ("defaults", "validate", "validate"),
+        ("defaults", "max_threads", "max_threads"),
+        ("defaults", "max_running", "max_running"),
+        ("defaults", "manifest_source", "manifest_source"),
+    ];
+    for (group, key, dest) in pairs {
+        let value = raw
+            .get(group)
+            .and_then(|section| section.as_object())
+            .and_then(|section| section.get(key));
+        if let Some(value) = value
+            && !value.is_null()
+            && !(value.is_string() && value.as_str() == Some(""))
+        {
+            defaults.push((dest, value.clone()));
+        }
+    }
+    Ok((rest, Some(path), defaults))
+}
+
+/// The flag and kind for each config destination.
+fn dest_flag(dest: &str) -> Option<(&'static str, bool)> {
+    Some(match dest {
+        "out" => ("--out", false),
+        "branch" => ("--branch", false),
+        "include_shared" => ("--include-shared", true),
+        "validate" => ("--validate", true),
+        "steamcmd" => ("--steamcmd", false),
+        "depotdownloader" => ("--depotdownloader", false),
+        "steam_home" => ("--steam-home", false),
+        "max_running" => ("--max-running", false),
+        "library" => ("--library", false),
+        "max_threads" => ("--max-threads", false),
+        "manifest_source" => ("--manifest-source", false),
+        _ => return None,
+    })
+}
+
+/// The destinations each subcommand's parser knows, from `build_parser` in
+/// `zakuro_cli.py`. A config key only reaches a command whose parser declares it.
+fn config_dests(command: &str) -> &'static [&'static str] {
+    const COMMON_AUTH: &[&str] = &[
+        "out",
+        "branch",
+        "include_shared",
+        "validate",
+        "steamcmd",
+        "depotdownloader",
+        "steam_home",
+        "max_running",
+    ];
+    match command {
+        "info" | "app" | "verify" => COMMON_AUTH,
+        "depots" | "batch" => &[
+            "out",
+            "branch",
+            "include_shared",
+            "validate",
+            "steamcmd",
+            "depotdownloader",
+            "steam_home",
+            "max_running",
+            "max_threads",
+        ],
+        "search" | "probe" | "describe" | "entitlement" | "csrin" | "download" | "tools" => {
+            &["max_running"]
+        }
+        "owned" | "harvest" => &["library", "max_running"],
+        "licenses" => &["steamcmd", "depotdownloader", "steam_home", "max_running"],
+        "luatools" => &[
+            "steamcmd",
+            "depotdownloader",
+            "steam_home",
+            "max_running",
+            "manifest_source",
+            "out",
+            "branch",
+            "validate",
+            "max_threads",
+        ],
+        "get" | "getraw" | "plan" | "auto" => &[
+            "manifest_source",
+            "out",
+            "branch",
+            "library",
+            "depotdownloader",
+            "max_threads",
+        ],
+        "provider" => &["max_running", "manifest_source"],
+        "fixes" => &["steamcmd", "depotdownloader", "steam_home"],
+        "upload" | "archive" => &["max_running"],
+        "web" | "tui" => &["max_running", "out"],
+        _ => &[],
+    }
+}
+
+fn has_flag(user: &[String], flag: &str) -> bool {
+    for token in user {
+        if token == "--" {
+            break;
+        }
+        if token == flag || token.starts_with(&format!("{flag}=")) {
+            return true;
+        }
+    }
+    false
+}
+
+/// Prepends the config defaults as flags for the options the user did not give.
+fn inject_defaults(command: &str, defaults: &ConfigMap, user: &[String]) -> Vec<String> {
+    let dests = config_dests(command);
+    let mut flags: Vec<String> = Vec::new();
+    for (dest, value) in defaults {
+        if !dests.contains(dest) {
+            continue;
+        }
+        let Some((flag, is_bool)) = dest_flag(dest) else {
+            continue;
+        };
+        if has_flag(user, flag) {
+            continue;
+        }
+        if is_bool {
+            if truthy(value) {
+                flags.push(flag.to_string());
+            }
+            continue;
+        }
+        let text = match value {
+            serde_json::Value::String(text) => text.clone(),
+            serde_json::Value::Number(number) => number.to_string(),
+            serde_json::Value::Bool(flag_value) => flag_value.to_string(),
+            _ => continue,
+        };
+        flags.push(flag.to_string());
+        flags.push(text);
+    }
+    flags
+}
+
+fn wants_help(args: &[String]) -> bool {
+    args.iter().any(|token| token == "-h" || token == "--help")
 }
 
 /// Help, version and the bare invocation, answered directly.
@@ -218,7 +413,7 @@ fn early(args: &[String]) -> Option<ExitCode> {
         }
         Some(command) if args.len() == 2 && (args[1] == "--help" || args[1] == "-h") => {
             let text = help_text::subcommand(command)?;
-            out_text(text);
+            out_text(&text);
             Some(ExitCode::SUCCESS)
         }
         _ => None,
@@ -266,12 +461,26 @@ fn main() -> ExitCode {
         .skip(1)
         .map(|arg| arg.to_string_lossy().into_owned())
         .collect();
-    let args = match check_config(&raw) {
-        Ok(args) => args,
+    let (rest, _config_path, defaults) = match load_config(&raw) {
+        Ok(loaded) => loaded,
         Err(code) => return code,
+    };
+    let command = rest.first().cloned().unwrap_or_default();
+    let args = if wants_help(&rest) || rest.is_empty() {
+        rest
+    } else {
+        let flags = inject_defaults(&command, &defaults, &rest);
+        let mut combined = vec![command.clone()];
+        combined.extend(flags);
+        combined.extend(rest[1..].iter().cloned());
+        combined
     };
     if !mode_old && let Some(code) = early(&args) {
         return code;
+    }
+    if !mode_old && command == "web" {
+        let web_args: Vec<OsString> = args[1..].iter().map(OsString::from).collect();
+        return web::main(&web_args);
     }
     // The terminal UI is not ported: `tui` is a refusal stub that keeps the
     // recorded `--help` text (handled above) and exits 2 for every run.

@@ -17,35 +17,6 @@ use axum::Router;
 use data::DEFAULT_PORT;
 use state::{Server, env_trimmed};
 
-const HELP: &str = "usage: zaku web [-h] [--json] [--quiet] [--max-running MAX_RUNNING]
-                [--host HOST] [--port PORT] [--token TOKEN] [--out OUT]
-
-options:
-  -h, --help            show this help message and exit
-  --json                machine-readable result on stdout; everything else
-                        stays on stderr
-  --quiet               less output
-  --max-running MAX_RUNNING
-                        how many downloads at once (default: 2)
-  --host HOST           address to bind (default: loopback only, which is the
-                        only safe default for something that patches games)
-  --port PORT           port to bind; 0 takes any free one (default: 8074)
-  --token TOKEN         require this token on every request; $ZAKU_TOKEN
-                        otherwise. Worth setting for anything but loopback
-  --out OUT             where downloads started from this page should go.
-                        Inherited rather than declared, and that is the whole
-                        fix: `build_parser` applies a config file's defaults
-                        to every parser it *builds*, and a subparser created
-                        straight with `sub.add_parser` is not one of them --
-                        only the top-level parser and every parent from
-                        `shared()` are. A flag declared on the subparser alone
-                        would therefore never see the config, so the server
-                        would hand every job `~/zakuro-depots` while the
-                        command line wrote to `C:/Games`, and nothing would
-                        say so. `--max-running` rides in on the `out` parent,
-                        and that is the cap the page's RHYTHM dial reads.
-";
-
 struct Options {
     host: String,
     port: u16,
@@ -115,14 +86,8 @@ pub fn main(args: &[OsString]) -> ExitCode {
     let options = match parse_args(args) {
         Ok(Ok(options)) => options,
         Ok(Err(())) => {
-            use std::io::Write;
-            let mut out = std::io::stdout().lock();
-            if cfg!(windows) {
-                let _ = out.write_all(HELP.replace('\n', "\r\n").as_bytes());
-            } else {
-                let _ = out.write_all(HELP.as_bytes());
-            }
-            let _ = out.flush();
+            let text = crate::help_text::subcommand("web").unwrap_or_default();
+            crate::out_text(&text);
             return ExitCode::SUCCESS;
         }
         Err(msg) => {
