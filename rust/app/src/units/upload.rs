@@ -4,9 +4,10 @@
 use std::ffi::OsString;
 use std::path::Path;
 use std::process::ExitCode;
+use std::sync::Arc;
 
 use clap::ArgMatches;
-use serde_json::{Map, Value, json};
+use serde_json::Value;
 
 use super::common::{env_str, error, note, out_text, py_json, rule, warn};
 use super::fix::{parse_int_arg, show_help, unrecognized, usage_error};
@@ -81,21 +82,6 @@ fn liveness_text(attrs: &Value) -> String {
     )
 }
 
-fn size_text(count: i64) -> String {
-    let mut value = count.max(0) as f64;
-    for unit in ["B", "KiB", "MiB", "GiB", "TiB"] {
-        if value < 1024.0 || unit == "TiB" {
-            return if unit == "B" {
-                format!("{value:.0} {unit}")
-            } else {
-                format!("{value:.2} {unit}")
-            };
-        }
-        value /= 1024.0;
-    }
-    format!("{value:.2} TiB")
-}
-
 pub(crate) fn upload_token(explicit: &str) -> String {
     if !explicit.is_empty() {
         return explicit.to_string();
@@ -125,29 +111,6 @@ pub(crate) fn warn_upload_keys(hosts: &str, token: &str) {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-fn sent_row(
-    host: &str,
-    name: &str,
-    size: i64,
-    url: &str,
-    deletion: &str,
-    ok: bool,
-    err: &str,
-    notes: Vec<String>,
-) -> Value {
-    let mut out = Map::new();
-    out.insert("host".into(), json!(host));
-    out.insert("name".into(), json!(name));
-    out.insert("size".into(), json!(size));
-    out.insert("url".into(), json!(url));
-    out.insert("deletion".into(), json!(deletion));
-    out.insert("ok".into(), json!(ok));
-    out.insert("error".into(), json!(err));
-    out.insert("notes".into(), json!(notes));
-    Value::Object(out)
-}
-
 pub(crate) fn send(
     target: &str,
     hosts: &str,
@@ -155,99 +118,21 @@ pub(crate) fn send(
     dry_run: bool,
     quiet: bool,
 ) -> Result<Vec<Value>, String> {
-    let source_raw = super::common::expand_user(target);
-    let source = Path::new(&source_raw);
-    if !source.is_file() {
-        return Err(format!("{source_raw} is not a file"));
-    }
-    let size = std::fs::metadata(source).map(|m| m.len()).unwrap_or(0) as i64;
-    if size == 0 {
-        return Err(format!("{source_raw} is empty; there is nothing to upload"));
-    }
-    let name = source
-        .file_name()
-        .map(|n| n.to_string_lossy().to_string())
-        .unwrap_or_default();
-    let picked = upload_rs::port::wanted(Value::String(hosts.to_string()))
-        .map_err(|message| plain_error(&message))?;
-    let mut results = Vec::new();
-    for host in picked {
-        let attrs = host.get("attrs").cloned().unwrap_or(Value::Null);
-        let key = text_field(&attrs, "key");
-        let host_name = text_field(&attrs, "name");
-        let how = text_field(&attrs, "how");
-        let max_bytes = attrs.get("max_bytes").and_then(Value::as_i64).unwrap_or(0);
-        let token_bytes = attrs
-            .get("token_bytes")
-            .and_then(Value::as_i64)
-            .unwrap_or(0);
-        let limit = if token.is_empty() {
-            max_bytes
-        } else {
-            token_bytes
-        };
-        if limit > 0 && size > limit {
-            let error_text = format!(
-                "{} is over {host_name}'s limit of {}{}",
-                size_text(size),
-                size_text(limit),
-                if token.is_empty() {
-                    " for an anonymous upload"
-                } else {
-                    ""
-                }
-            );
-            results.push(sent_row(
-                &key,
-                &name,
-                size,
-                "",
-                "",
-                false,
-                &error_text,
-                vec![],
-            ));
-            continue;
-        }
-        if dry_run {
-            note(
-                quiet,
-                &format!(
-                    "would send {name} ({}) to {host_name} -- {how}",
-                    size_text(size)
-                ),
-            );
-            results.push(sent_row(
-                &key,
-                &name,
-                size,
-                "",
-                "",
-                true,
-                "",
-                vec![format!("would upload via {how}")],
-            ));
-            continue;
-        }
-        note(
-            quiet,
-            &format!(
-                "sending {name} ({}) to {host_name} -- {how}",
-                size_text(size)
-            ),
-        );
-        results.push(sent_row(
-            &key,
-            &name,
-            size,
-            "",
-            "",
-            false,
-            &format!("{host_name} upload is not available in this build"),
-            vec![],
-        ));
-    }
-    Ok(results)
+    let sink: upload_rs::port::SinkFn = Arc::new(move |level: &str, text: &str| match level {
+        "warn" => warn(text),
+        "error" => error(text),
+        _ => note(quiet, text),
+    });
+    upload_rs::port::send(
+        target.to_string(),
+        Value::String(hosts.to_string()),
+        token.to_string(),
+        dry_run,
+        60,
+        4,
+        Some(sink),
+    )
+    .map_err(|message| plain_error(&message))
 }
 
 pub fn run(_command: &str, matches: &ArgMatches) -> ExitCode {

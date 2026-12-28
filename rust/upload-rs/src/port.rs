@@ -9,9 +9,41 @@
 #![forbid(unsafe_code)]
 
 mod pinned;
+mod sender;
+
+pub use sender::{Sent, send};
 
 use std::collections::HashMap;
-use std::sync::{LazyLock, OnceLock};
+use std::io::{Read, Seek, SeekFrom};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, LazyLock, Mutex, OnceLock, RwLock};
+
+pub type SinkFn = Arc<dyn Fn(&str, &str) + Send + Sync>;
+
+/// One piece of a streamed request body.
+pub enum BodyPart {
+    Bytes(Vec<u8>),
+    File {
+        path: PathBuf,
+        offset: u64,
+        length: u64,
+    },
+}
+
+/// The request body: bytes, or a sequence of pieces read in order.
+pub enum WireBody {
+    Bytes(Vec<u8>),
+    Stream(Vec<BodyPart>),
+}
+
+/// A progress sink for body bytes: reports `done` out of `total` for the
+/// whole file, adding `base` (a part's offset) to each count.
+pub struct ProgressSink {
+    pub callback: Arc<dyn Fn(u64, u64) + Send + Sync>,
+    pub base: u64,
+    pub total: u64,
+}
 
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -36,28 +68,58 @@ pub struct HttpRequest {
     /// Use the original module's `_KEY_OPENER` (a no-redirect opener) instead of
     /// `urllib.request.urlopen`.
     pub opener: bool,
+    /// A request body, when there is one.
+    pub body: Option<WireBody>,
+    /// Progress for a file body.
+    pub progress: Option<ProgressSink>,
 }
 
 /// What the transport saw: a response, an HTTP error, or one of the network
 /// failures `check_token` and `liveness` catch by class.
 pub enum HttpResult {
-    Response { status: i64, body: Vec<u8> },
-    HttpError { code: i64, body: Vec<u8> },
-    UrlError { reason: String },
-    Timeout { reason: String },
-    OsError { reason: String },
-    Other { message: String },
+    Response {
+        status: i64,
+        body: Vec<u8>,
+        headers: Vec<(String, String)>,
+    },
+    HttpError {
+        code: i64,
+        body: Vec<u8>,
+        headers: Vec<(String, String)>,
+    },
+    UrlError {
+        reason: String,
+    },
+    Timeout {
+        reason: String,
+    },
+    OsError {
+        reason: String,
+    },
+    Other {
+        message: String,
+    },
 }
 
 type TransportFn = fn(&HttpRequest) -> HttpResult;
+type BoxedTransport = Box<dyn Fn(&HttpRequest) -> HttpResult + Send + Sync>;
 type LoggerFn = fn(&str, &str);
 
-static TRANSPORT: OnceLock<TransportFn> = OnceLock::new();
+static TRANSPORT: RwLock<Option<BoxedTransport>> = RwLock::new(None);
 static LOGGER: OnceLock<LoggerFn> = OnceLock::new();
 
-/// Install the HTTP transport used for `check_token` and `liveness`.
+/// Install the HTTP transport used for every request the port makes.
 pub fn set_transport(transport: TransportFn) {
-    let _ = TRANSPORT.set(transport);
+    if let Ok(mut slot) = TRANSPORT.write() {
+        *slot = Some(Box::new(transport));
+    }
+}
+
+/// Install a capturing transport (for tests).
+pub fn set_transport_boxed(transport: BoxedTransport) {
+    if let Ok(mut slot) = TRANSPORT.write() {
+        *slot = Some(transport);
+    }
 }
 
 /// Install the sink for `log.note` / `log.warn`.
@@ -72,13 +134,112 @@ fn emit(level: &str, message: &str) {
 }
 
 fn transport(request: &HttpRequest) -> HttpResult {
-    match TRANSPORT.get() {
-        Some(call) => call(request),
-        None => native_transport(request),
+    if let Ok(slot) = TRANSPORT.read()
+        && let Some(call) = slot.as_ref()
+    {
+        return call(request);
+    }
+    native_transport(request)
+}
+
+/// Streams a `WireBody` one block at a time and reports progress.
+struct BodyReader {
+    parts: std::collections::VecDeque<BodyPart>,
+    current: Option<(std::fs::File, u64)>,
+    buffer: Vec<u8>,
+    buffer_pos: usize,
+    progress: Option<ProgressSink>,
+    done: u64,
+}
+
+impl Read for BodyReader {
+    fn read(&mut self, out: &mut [u8]) -> std::io::Result<usize> {
+        loop {
+            if self.buffer_pos < self.buffer.len() {
+                let n = (self.buffer.len() - self.buffer_pos).min(out.len());
+                out[..n].copy_from_slice(&self.buffer[self.buffer_pos..self.buffer_pos + n]);
+                self.buffer_pos += n;
+                if let Some(sink) = &self.progress {
+                    self.done += n as u64;
+                    (sink.callback)(sink.base + self.done, sink.total);
+                }
+                return Ok(n);
+            }
+            if let Some((file, remaining)) = self.current.as_mut() {
+                if *remaining == 0 {
+                    self.current = None;
+                    continue;
+                }
+                let want = (*remaining as usize).clamp(1, 1 << 20);
+                let mut block = vec![0u8; want];
+                let n = file.read(&mut block)?;
+                if n == 0 {
+                    self.current = None;
+                    continue;
+                }
+                *remaining -= n as u64;
+                block.truncate(n);
+                self.buffer = block;
+                self.buffer_pos = 0;
+                continue;
+            }
+            let Some(part) = self.parts.pop_front() else {
+                return Ok(0);
+            };
+            match part {
+                BodyPart::Bytes(bytes) => {
+                    self.buffer = bytes;
+                    self.buffer_pos = 0;
+                }
+                BodyPart::File {
+                    path,
+                    offset,
+                    length,
+                } => {
+                    let mut file = std::fs::File::open(&path)?;
+                    file.seek(SeekFrom::Start(offset))?;
+                    self.current = Some((file, length));
+                }
+            }
+        }
     }
 }
 
-/// Native HTTP transport used when no Python callback is installed (the pure Rust build).
+fn wire_body_parts(body: &WireBody) -> Vec<BodyPart> {
+    match body {
+        WireBody::Bytes(bytes) => vec![BodyPart::Bytes(bytes.clone())],
+        WireBody::Stream(parts) => parts
+            .iter()
+            .map(|part| match part {
+                BodyPart::Bytes(bytes) => BodyPart::Bytes(bytes.clone()),
+                BodyPart::File {
+                    path,
+                    offset,
+                    length,
+                } => BodyPart::File {
+                    path: path.clone(),
+                    offset: *offset,
+                    length: *length,
+                },
+            })
+            .collect(),
+    }
+}
+
+fn wire_body_len(body: &WireBody) -> u64 {
+    match body {
+        WireBody::Bytes(bytes) => bytes.len() as u64,
+        WireBody::Stream(parts) => parts
+            .iter()
+            .map(|part| match part {
+                BodyPart::Bytes(bytes) => bytes.len() as u64,
+                BodyPart::File { length, .. } => *length,
+            })
+            .sum(),
+    }
+}
+
+/// Native HTTP transport used when no callback is installed (the pure Rust build).
 fn native_transport(request: &HttpRequest) -> HttpResult {
     use std::time::Duration;
     let tls = ureq::tls::TlsConfig::builder()
@@ -106,10 +267,54 @@ fn native_transport(request: &HttpRequest) -> HttpResult {
     let mut builder = ureq::http::Request::builder()
         .method(method)
         .uri(request.url.as_str());
+    let mut has_length = false;
     for (name, value) in &request.headers {
+        if name.eq_ignore_ascii_case("content-length") {
+            has_length = true;
+        }
         builder = builder.header(name.as_str(), value.as_str());
     }
-    let built = match builder.body(Vec::new()) {
+    if let Some(body) = &request.body
+        && !has_length
+        && let Ok(length) = usize::try_from(wire_body_len(body))
+    {
+        let _ = length;
+        builder = builder.header("Content-Length", wire_body_len(body).to_string());
+    }
+    let built = match &request.body {
+        None => builder.body(ureq::SendBody::none()),
+        Some(WireBody::Bytes(bytes)) => {
+            let reader = BodyReader {
+                parts: vec![BodyPart::Bytes(bytes.clone())].into(),
+                current: None,
+                buffer: Vec::new(),
+                buffer_pos: 0,
+                progress: request.progress.as_ref().map(|sink| ProgressSink {
+                    callback: sink.callback.clone(),
+                    base: sink.base,
+                    total: sink.total,
+                }),
+                done: 0,
+            };
+            builder.body(ureq::SendBody::from_owned_reader(reader))
+        }
+        Some(body) => {
+            let reader = BodyReader {
+                parts: wire_body_parts(body).into(),
+                current: None,
+                buffer: Vec::new(),
+                buffer_pos: 0,
+                progress: request.progress.as_ref().map(|sink| ProgressSink {
+                    callback: sink.callback.clone(),
+                    base: sink.base,
+                    total: sink.total,
+                }),
+                done: 0,
+            };
+            builder.body(ureq::SendBody::from_owned_reader(reader))
+        }
+    };
+    let built = match built {
         Ok(built) => built,
         Err(error) => {
             return HttpResult::Other {
@@ -131,6 +336,16 @@ fn native_transport(request: &HttpRequest) -> HttpResult {
         }
     };
     let status = i64::from(response.status().as_u16());
+    let headers: Vec<(String, String)> = response
+        .headers()
+        .iter()
+        .filter_map(|(name, value)| {
+            value
+                .to_str()
+                .ok()
+                .map(|text| (name.as_str().to_string(), text.to_string()))
+        })
+        .collect();
     let body = match response.body_mut().read_to_vec() {
         Ok(body) => body,
         Err(ureq::Error::Timeout(_)) => {
@@ -145,9 +360,17 @@ fn native_transport(request: &HttpRequest) -> HttpResult {
         }
     };
     if status >= 400 || (request.opener && (300..400).contains(&status)) {
-        HttpResult::HttpError { code: status, body }
+        HttpResult::HttpError {
+            code: status,
+            body,
+            headers,
+        }
     } else {
-        HttpResult::Response { status, body }
+        HttpResult::Response {
+            status,
+            body,
+            headers,
+        }
     }
 }
 
@@ -640,11 +863,13 @@ pub fn check_token(
         ],
         timeout,
         opener: true,
+        body: None,
+        progress: None,
     };
     let started = pinned::now_secs();
     let (code, body) = match transport(&request) {
-        HttpResult::Response { status, body } => (status, body),
-        HttpResult::HttpError { code, body } => {
+        HttpResult::Response { status, body, .. } => (status, body),
+        HttpResult::HttpError { code, body, .. } => {
             if (300..400).contains(&code) {
                 return Ok(json!({
                     "ok": false,
@@ -897,6 +1122,8 @@ fn status_feed(timeout: i64) -> Result<(Option<Value>, String), String> {
         ],
         timeout,
         opener: false,
+        body: None,
+        progress: None,
     };
     let body = match transport(&request) {
         HttpResult::Response { body, .. } => body,
