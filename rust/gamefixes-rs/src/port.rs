@@ -7,9 +7,93 @@
 
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
+use std::sync::{Mutex, OnceLock};
 
 const SLOT_MANIFEST: &str = "manifest";
 const SLOT_FIX: &str = "fix";
+pub const API_BASE: &str = "https://lua.tools";
+pub const TIMEOUT: i64 = 60;
+pub const USER_AGENT: &str = "zaku/1 (+https://localhost)";
+pub const SLOTS: [&str; 2] = [SLOT_MANIFEST, SLOT_FIX];
+pub const DAILY_LIMIT: i64 = 25;
+pub const ENV_TOKEN: &str = "ZY_FIXES_TOKEN";
+
+#[derive(Clone, Debug, Default)]
+pub struct HttpResponse {
+    pub status: i64,
+    pub body: Vec<u8>,
+    pub headers: Vec<(String, String)>,
+}
+
+pub type HttpFetcher =
+    Box<dyn Fn(&str, &[(String, String)], i64) -> Result<HttpResponse, String> + Send + Sync>;
+
+static HTTP: OnceLock<HttpFetcher> = OnceLock::new();
+
+/// Replace the HTTP transport for this process (tests use a fake).
+pub fn set_http(fetcher: HttpFetcher) {
+    let _ = HTTP.set(fetcher);
+}
+
+fn default_http(
+    _method: &str,
+    url: &str,
+    headers: &[(String, String)],
+    timeout: i64,
+) -> Result<HttpResponse, String> {
+    use std::time::Duration;
+    let tls = ureq::tls::TlsConfig::builder()
+        .provider(ureq::tls::TlsProvider::NativeTls)
+        .build();
+    let mut config = ureq::Agent::config_builder()
+        .http_status_as_error(false)
+        .tls_config(tls);
+    if timeout > 0 {
+        config = config.timeout_global(Some(Duration::from_secs(timeout as u64)));
+    }
+    let agent: ureq::Agent = config.build().into();
+    let mut builder = ureq::http::Request::builder()
+        .method(ureq::http::Method::GET)
+        .uri(url);
+    for (name, value) in headers {
+        builder = builder.header(name.as_str(), value.as_str());
+    }
+    let built = builder
+        .body(Vec::new())
+        .map_err(|error| format!("ValueError: {error}"))?;
+    let mut response = agent.run(built).map_err(|error| match error {
+        ureq::Error::Timeout(_) => "timed out".to_string(),
+        other => other.to_string(),
+    })?;
+    let status = i64::from(response.status().as_u16());
+    let out_headers = response
+        .headers()
+        .iter()
+        .map(|(name, value)| {
+            (
+                name.as_str().to_string(),
+                value.to_str().unwrap_or("").to_string(),
+            )
+        })
+        .collect();
+    let body = response
+        .body_mut()
+        .read_to_vec()
+        .map_err(|error| error.to_string())?;
+    Ok(HttpResponse {
+        status,
+        body,
+        headers: out_headers,
+    })
+}
+
+fn http_get(url: &str, headers: &[(String, String)], timeout: i64) -> Result<HttpResponse, String> {
+    if let Some(fetcher) = HTTP.get() {
+        fetcher(url, headers, timeout)
+    } else {
+        default_http("GET", url, headers, timeout)
+    }
+}
 
 #[derive(Clone, Default)]
 struct Tag {
@@ -437,4 +521,576 @@ pub fn describe(fix: serde_json::Value) -> Result<String, String> {
         slots.join("+")
     };
     Ok(format!("{build}  [{tags_text}]  slots: {slot_text}"))
+}
+
+// ------------------------------------------------------------------ network
+
+fn unreachable(message: impl Into<String>) -> String {
+    format!("gamefixes.Unreachable: {}", message.into())
+}
+
+fn py_repr(text: &str) -> String {
+    let quote = if text.contains('\'') && !text.contains('"') {
+        '"'
+    } else {
+        '\''
+    };
+    let mut out = String::new();
+    out.push(quote);
+    for ch in text.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if c == quote => {
+                out.push('\\');
+                out.push(c);
+            }
+            c => out.push(c),
+        }
+    }
+    out.push(quote);
+    out
+}
+
+/// Port of `env_token` (`gamefixes.py:92`).
+pub fn env_token() -> String {
+    std::env::var("ZY_FIXES_TOKEN")
+        .unwrap_or_default()
+        .trim()
+        .to_string()
+}
+
+/// Port of `is_guest` (`gamefixes.py:115`).
+pub fn is_guest() -> bool {
+    env_token().is_empty()
+}
+
+/// Port of `_get` (`gamefixes.py:352`): return `(status, body)`.
+pub fn get(url: &str, token: &str) -> Result<(i64, Vec<u8>), String> {
+    let mut headers = vec![("User-Agent".to_string(), USER_AGENT.to_string())];
+    if !token.is_empty() {
+        headers.push(("Authorization".to_string(), format!("Bearer {token}")));
+    }
+    match http_get(url, &headers, TIMEOUT) {
+        Ok(response) => Ok((response.status, response.body)),
+        Err(error) => Err(unreachable(format!("{url} -> {error}"))),
+    }
+}
+
+static CATALOGUE: Mutex<Option<Value>> = Mutex::new(None);
+
+/// Port of `listings` (`gamefixes.py:401`). Memoised per process.
+pub fn listings() -> Result<Value, String> {
+    listings_with(false)
+}
+
+/// `listings(refresh=True)` from `gamefixes.py`.
+pub fn listings_with(refresh: bool) -> Result<Value, String> {
+    if !refresh {
+        let guard = CATALOGUE.lock().unwrap_or_else(|error| error.into_inner());
+        if let Some(cached) = guard.as_ref() {
+            return Ok(cached.clone());
+        }
+    }
+    let (status, body) = get(&format!("{API_BASE}/api/denuvo/listings"), "")?;
+    if status != 200 {
+        return Err(unreachable(format!(
+            "the fix catalogue answered HTTP {status}"
+        )));
+    }
+    let parsed = parse_catalogue(body)?;
+    let mut guard = CATALOGUE.lock().unwrap_or_else(|error| error.into_inner());
+    *guard = Some(parsed.clone());
+    Ok(parsed)
+}
+
+/// Port of `fixes` (`gamefixes.py:418`).
+pub fn fixes(appid: &str) -> Result<Vec<Value>, String> {
+    let app = appid.trim().to_string();
+    if app.is_empty() {
+        return Err(unreachable("no app id given"));
+    }
+    let (status, body) = get(&format!("{API_BASE}/api/denuvo/fixes?appid={app}"), "")?;
+    if status == 404 {
+        return Ok(Vec::new());
+    }
+    if status != 200 {
+        return Err(unreachable(format!(
+            "the fix list for app {app} answered HTTP {status}"
+        )));
+    }
+    parse_fixes(body, app)
+}
+
+fn marker_attrs_ref<'a>(value: &'a Value, class: &str) -> Option<&'a Map<String, Value>> {
+    let map = value.as_object()?;
+    if map.get("$object").and_then(Value::as_str) != Some(class) {
+        return None;
+    }
+    map.get("attrs")?.as_object()
+}
+
+fn attr_str(attrs: &Map<String, Value>, key: &str) -> String {
+    match attrs.get(key) {
+        Some(Value::String(text)) => text.clone(),
+        _ => String::new(),
+    }
+}
+
+fn attr_bool(attrs: &Map<String, Value>, key: &str) -> bool {
+    truthy(attrs.get(key))
+}
+
+/// Port of `find_game` (`gamefixes.py:437`).
+pub fn find_game(query: &str) -> Result<Option<Value>, String> {
+    let q = query.trim();
+    if q.is_empty() {
+        return Ok(None);
+    }
+    let catalogue = listings()?;
+    let matches = search(&catalogue, q);
+    for game in &matches {
+        if game_appid(game) == q {
+            return Ok(Some(game.clone()));
+        }
+    }
+    Ok(matches.into_iter().next())
+}
+
+/// Port of `resolve` (`gamefixes.py:476`).
+pub fn resolve(query: &str) -> Result<Value, String> {
+    let q = query.trim();
+    if q.is_empty() {
+        return Ok(object_value(
+            "Resolved",
+            json!({"appid": "", "name": "", "in_catalogue": false,
+                   "note": "no app id or name given"}),
+        ));
+    }
+    if q.chars().all(|ch| ch.is_ascii_digit()) {
+        let catalogue = listings()?;
+        let found = by_appid(&catalogue, q);
+        let (name, note) = match found.as_ref() {
+            Some(game) => (game_name(game), String::new()),
+            None => (
+                String::new(),
+                format!(
+                    "app {q} is not in the fix catalogue ({} games)",
+                    catalogue_games(&catalogue).len()
+                ),
+            ),
+        };
+        return Ok(object_value(
+            "Resolved",
+            json!({"appid": q, "name": name, "in_catalogue": found.is_some(),
+                   "note": note}),
+        ));
+    }
+    match find_game(q)? {
+        None => Ok(object_value(
+            "Resolved",
+            json!({"appid": "", "name": "", "in_catalogue": false,
+                   "note": format!("no game in the catalogue is called {}", py_repr(q))}),
+        )),
+        Some(game) => Ok(object_value(
+            "Resolved",
+            json!({"appid": game_appid(&game), "name": game_name(&game),
+                   "in_catalogue": true, "note": ""}),
+        )),
+    }
+}
+
+/// Port of `download` (`gamefixes.py:504`). Returns the written path.
+pub fn download(fix_id: &str, slot: &str, dest: &str, token: &str) -> Result<String, String> {
+    let bearer = {
+        let given = token.trim();
+        if given.is_empty() {
+            env_token()
+        } else {
+            given.to_string()
+        }
+    };
+    if bearer.is_empty() {
+        return Err(unreachable(format!(
+            "downloading a fix's {slot} needs a lua.tools access token, and this run is a guest -- none is configured. Run `/login` in the LuaTools Discord bot, then `zaku auth luatools --code <CODE>`; the session that stores renews itself. Setting {ENV_TOKEN} directly also works. Browsing needs no token: `zaku fixes` works as a guest. Downloads are capped at {DAILY_LIMIT} per day server-side."
+        )));
+    }
+    let fix = fix_id.trim();
+    if fix.is_empty() {
+        return Err(unreachable("no fix id given"));
+    }
+    if slot != SLOT_MANIFEST && slot != SLOT_FIX {
+        return Err(unreachable(format!(
+            "{} is not a slot; it is {} or {}",
+            py_repr(slot),
+            py_repr(SLOT_MANIFEST),
+            py_repr(SLOT_FIX)
+        )));
+    }
+    let (status, body) = get(
+        &format!("{API_BASE}/api/denuvo/download?fix={fix}&slot={slot}"),
+        &bearer,
+    )?;
+    if status == 401 {
+        return Err(unreachable(
+            "lua.tools rejected the token (HTTP 401); it has expired or been revoked. Refresh it and try again.",
+        ));
+    }
+    if status != 200 {
+        return Err(unreachable(format!(
+            "the fix download answered HTTP {status}"
+        )));
+    }
+    let text = String::from_utf8_lossy(&body).into_owned();
+    let parsed: Value = serde_json::from_str(&text).map_err(|error| {
+        unreachable(format!(
+            "the fix download did not answer with a URL ({error})"
+        ))
+    })?;
+    let url = match parsed.as_object() {
+        Some(map) => match map.get("url") {
+            Some(Value::String(text)) => text.clone(),
+            _ => String::new(),
+        },
+        None => {
+            return Err(unreachable(
+                "the fix download did not answer with a URL ('dict' object has no attribute 'get')",
+            ));
+        }
+    };
+    if url.is_empty() {
+        return Err(unreachable("the fix download answered with an empty URL"));
+    }
+    let out_path = expand_user(dest);
+    let out = std::path::PathBuf::from(&out_path);
+    if let Some(parent) = out.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        std::fs::create_dir_all(parent)
+            .map_err(|error| unreachable(format!("{url} -> {error}")))?;
+    }
+    let headers = vec![("User-Agent".to_string(), USER_AGENT.to_string())];
+    let response = http_get(&url, &headers, TIMEOUT)
+        .map_err(|error| unreachable(format!("{url} -> {error}")))?;
+    if response.status >= 400 {
+        return Err(unreachable(format!("{url} -> HTTP Error 404: Not Found")));
+    }
+    std::fs::write(&out, &response.body)
+        .map_err(|error| unreachable(format!("{url} -> {error}")))?;
+    Ok(out_path)
+}
+
+fn expand_user(raw: &str) -> String {
+    if raw == "~" {
+        return home_dir().unwrap_or_else(|| raw.to_string());
+    }
+    if let Some(rest) = raw.strip_prefix("~/").or_else(|| raw.strip_prefix("~\\"))
+        && let Some(home) = home_dir()
+    {
+        return format!("{home}/{rest}");
+    }
+    raw.to_string()
+}
+
+fn home_dir() -> Option<String> {
+    #[cfg(windows)]
+    {
+        std::env::var("USERPROFILE")
+            .or_else(|_| std::env::var("HOME"))
+            .ok()
+    }
+    #[cfg(not(windows))]
+    {
+        std::env::var("HOME").ok()
+    }
+}
+
+// ---------------------------------------------------------- the shapes as JSON
+
+pub fn tag_to_dict(tag: &Value) -> Value {
+    let empty = Map::new();
+    let attrs = marker_attrs_ref(tag, "Tag").unwrap_or(&empty);
+    json!({
+        "id": attr_str(attrs, "id"),
+        "name": attr_str(attrs, "name"),
+        "slug": attr_str(attrs, "slug"),
+        "color": attr_str(attrs, "color"),
+    })
+}
+
+fn game_appid(game: &Value) -> String {
+    marker_attrs_ref(game, "Game")
+        .map(|attrs| attr_str(attrs, "appid"))
+        .unwrap_or_default()
+}
+
+fn game_name(game: &Value) -> String {
+    marker_attrs_ref(game, "Game")
+        .map(|attrs| attr_str(attrs, "name"))
+        .unwrap_or_default()
+}
+
+/// `Game.to_dict`.
+pub fn game_to_dict(game: &Value) -> Value {
+    let empty = Map::new();
+    let attrs = marker_attrs_ref(game, "Game").unwrap_or(&empty);
+    let tags: Vec<Value> = attrs
+        .get("tags")
+        .and_then(Value::as_array)
+        .map(|items| items.iter().map(tag_to_dict).collect())
+        .unwrap_or_default();
+    let fix_count = attrs.get("fix_count").cloned().unwrap_or(json!(0));
+    json!({
+        "appid": attr_str(attrs, "appid"),
+        "name": attr_str(attrs, "name"),
+        "fix_count": fix_count,
+        "tags": tags,
+    })
+}
+
+/// `Fix.to_dict`.
+pub fn fix_to_dict(fix: &Value) -> Value {
+    let empty = Map::new();
+    let attrs = marker_attrs_ref(fix, "Fix").unwrap_or(&empty);
+    let tags: Vec<Value> = attrs
+        .get("tags")
+        .and_then(Value::as_array)
+        .map(|items| items.iter().map(tag_to_dict).collect())
+        .unwrap_or_default();
+    json!({
+        "id": attr_str(attrs, "id"),
+        "appid": attr_str(attrs, "appid"),
+        "title": attr_str(attrs, "title"),
+        "description": attr_str(attrs, "description"),
+        "tags": tags,
+        "has_manifest": attr_bool(attrs, "has_manifest"),
+        "has_fix": attr_bool(attrs, "has_fix"),
+        "manifest_filename": attr_str(attrs, "manifest_filename"),
+        "fix_filename": attr_str(attrs, "fix_filename"),
+        "created_at": attr_str(attrs, "created_at"),
+    })
+}
+
+/// `Resolved.to_dict`.
+pub fn resolved_to_dict(resolved: &Value) -> Value {
+    let empty = Map::new();
+    let attrs = marker_attrs_ref(resolved, "Resolved").unwrap_or(&empty);
+    json!({
+        "appid": attr_str(attrs, "appid"),
+        "name": attr_str(attrs, "name"),
+        "in_catalogue": attr_bool(attrs, "in_catalogue"),
+        "note": attr_str(attrs, "note"),
+    })
+}
+
+/// `Catalogue.to_dict`.
+pub fn catalogue_to_dict(catalogue: &Value) -> Value {
+    let games = catalogue_games(catalogue);
+    let tags = catalogue_tags(catalogue);
+    let game_count = games.len();
+    let tag_count = tags.len();
+    json!({
+        "games": games.iter().map(game_to_dict).collect::<Vec<_>>(),
+        "tags": tags.iter().map(tag_to_dict).collect::<Vec<_>>(),
+        "game_count": game_count,
+        "tag_count": tag_count,
+    })
+}
+
+pub fn catalogue_games(catalogue: &Value) -> Vec<Value> {
+    marker_attrs_ref(catalogue, "Catalogue")
+        .and_then(|attrs| attrs.get("games"))
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default()
+}
+
+pub fn catalogue_tags(catalogue: &Value) -> Vec<Value> {
+    marker_attrs_ref(catalogue, "Catalogue")
+        .and_then(|attrs| attrs.get("tags"))
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default()
+}
+
+pub fn by_appid(catalogue: &Value, appid: &str) -> Option<Value> {
+    catalogue_games(catalogue)
+        .into_iter()
+        .find(|game| game_appid(game) == appid)
+}
+
+fn game_matches(game: &Value, query: &str) -> bool {
+    let q = query.trim();
+    if q.is_empty() {
+        return true;
+    }
+    let name = game_name(game);
+    let appid = game_appid(game);
+    name.to_lowercase().contains(&q.to_lowercase()) || appid.contains(q)
+}
+
+pub fn search(catalogue: &Value, query: &str) -> Vec<Value> {
+    catalogue_games(catalogue)
+        .into_iter()
+        .filter(|game| game_matches(game, query))
+        .collect()
+}
+
+fn tag_slug(tag: &Value) -> String {
+    marker_attrs_ref(tag, "Tag")
+        .map(|attrs| attr_str(attrs, "slug"))
+        .unwrap_or_default()
+}
+
+pub fn with_slug(catalogue: &Value, slug: &str) -> Vec<Value> {
+    catalogue_games(catalogue)
+        .into_iter()
+        .filter(|game| {
+            marker_attrs_ref(game, "Game")
+                .and_then(|attrs| attrs.get("tags"))
+                .and_then(Value::as_array)
+                .map(|tags| tags.iter().any(|tag| tag_slug(tag) == slug))
+                .unwrap_or(false)
+        })
+        .collect()
+}
+
+pub fn tag_slug_name(tag: &Value) -> String {
+    marker_attrs_ref(tag, "Tag")
+        .map(|attrs| attr_str(attrs, "slug"))
+        .unwrap_or_default()
+}
+
+pub fn fix_has_slot(fix: &Value, slot: &str) -> bool {
+    marker_attrs_ref(fix, "Fix")
+        .map(|attrs| {
+            if slot == SLOT_MANIFEST {
+                attr_bool(attrs, "has_manifest")
+            } else {
+                attr_bool(attrs, "has_fix")
+            }
+        })
+        .unwrap_or(false)
+}
+
+pub fn fix_filename(fix: &Value, slot: &str) -> String {
+    let empty = Map::new();
+    let attrs = marker_attrs_ref(fix, "Fix").unwrap_or(&empty);
+    let given = if slot == SLOT_MANIFEST {
+        attr_str(attrs, "manifest_filename")
+    } else {
+        attr_str(attrs, "fix_filename")
+    };
+    if !given.is_empty() {
+        return given;
+    }
+    let appid = attr_str(attrs, "appid");
+    let app = if appid.is_empty() {
+        "unknown".to_string()
+    } else {
+        appid
+    };
+    if slot == SLOT_MANIFEST {
+        format!("{app}.zip")
+    } else {
+        format!("{app}_fix.zip")
+    }
+}
+
+pub fn fix_str(fix: &Value, key: &str) -> String {
+    let empty = Map::new();
+    let attrs = marker_attrs_ref(fix, "Fix").unwrap_or(&empty);
+    attr_str(attrs, key)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::{Arc, Mutex};
+
+    #[test]
+    #[allow(clippy::type_complexity)]
+    fn offline_network_routes_and_download_validation() {
+        let seen: Arc<Mutex<Vec<(String, Vec<(String, String)>)>>> =
+            Arc::new(Mutex::new(Vec::new()));
+        let seen_fake = seen.clone();
+        set_http(Box::new(move |url, headers, _timeout| {
+            seen_fake
+                .lock()
+                .unwrap()
+                .push((url.to_string(), headers.to_vec()));
+            if url.ends_with("/api/denuvo/fixes?appid=404") {
+                Ok(HttpResponse {
+                    status: 404,
+                    body: Vec::new(),
+                    headers: Vec::new(),
+                })
+            } else if url.ends_with("/api/denuvo/fixes?appid=500") {
+                Ok(HttpResponse {
+                    status: 500,
+                    body: b"oops".to_vec(),
+                    headers: Vec::new(),
+                })
+            } else if url.contains("/api/denuvo/download?fix=f1&slot=fix") {
+                Ok(HttpResponse {
+                    status: 200,
+                    body: br#"{"url":"https://example.invalid/file.zip"}"#.to_vec(),
+                    headers: Vec::new(),
+                })
+            } else if url == "https://example.invalid/file.zip" {
+                Ok(HttpResponse {
+                    status: 200,
+                    body: b"PK-fake".to_vec(),
+                    headers: Vec::new(),
+                })
+            } else {
+                Ok(HttpResponse {
+                    status: 404,
+                    body: Vec::new(),
+                    headers: Vec::new(),
+                })
+            }
+        }));
+
+        assert!(fixes("404").unwrap().is_empty());
+        let err = fixes("500").unwrap_err();
+        assert!(err.starts_with("gamefixes.Unreachable:"), "{err}");
+        assert!(
+            err.contains("the fix list for app 500 answered HTTP 500"),
+            "{err}"
+        );
+
+        assert!(
+            download("", "fix", "x", "tok")
+                .unwrap_err()
+                .contains("no fix id given")
+        );
+        assert!(
+            download("f1", "other", "x", "tok")
+                .unwrap_err()
+                .contains("is not a slot")
+        );
+
+        let path =
+            std::env::temp_dir().join(format!("zaku-gamefixes-test-{}.zip", std::process::id()));
+        let path_text = path.to_string_lossy().to_string();
+        let written = download("f1", "fix", &path_text, "tok").unwrap();
+        assert_eq!(written, path_text);
+        assert_eq!(std::fs::read(&path).unwrap(), b"PK-fake");
+        let _ = std::fs::remove_file(&path);
+
+        let calls = seen.lock().unwrap();
+        let download_call = calls
+            .iter()
+            .find(|(url, _)| url.contains("/api/denuvo/download"))
+            .unwrap();
+        assert!(
+            download_call
+                .1
+                .iter()
+                .any(|(k, v)| k == "Authorization" && v == "Bearer tok")
+        );
+    }
 }
