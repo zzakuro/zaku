@@ -11,6 +11,8 @@ serde = "1"
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip", "unbounded_depth"] }
 rusty_alloc-api = "2.6"
 regex = "1.13.2"
+ureq = { version = "3", default-features = false, features = ["native-tls"] }
+fixauth-rs = { path = "../fixauth-rs", default-features = false }
 
 [features]
 python-module = []
