@@ -1361,21 +1361,19 @@ const UNPACKERS: [(&str, &[&str]); 2] = [
     ),
 ];
 
+#[cfg(unix)]
 fn is_executable(path: &Path) -> bool {
-    if !path.is_file() {
-        return false;
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        path.metadata()
+    use std::os::unix::fs::PermissionsExt;
+    path.is_file()
+        && path
+            .metadata()
             .map(|meta| meta.permissions().mode() & 0o111 != 0)
             .unwrap_or(false)
-    }
-    #[cfg(not(unix))]
-    {
-        true
-    }
+}
+
+#[cfg(not(unix))]
+fn is_executable(path: &Path) -> bool {
+    path.is_file()
 }
 
 fn which(name: &str) -> Option<PathBuf> {
@@ -2257,11 +2255,15 @@ mod tests {
         fs::create_dir_all(source.join("nested")).unwrap();
         fs::create_dir_all(&game).unwrap();
         fs::write(source.join("nested/a.txt"), b"a").unwrap();
+        let expected = Path::new("nested")
+            .join("a.txt")
+            .to_string_lossy()
+            .to_string();
         let listed = merge(&source, &game, true).unwrap();
-        assert_eq!(listed, vec!["nested/a.txt".to_string()]);
+        assert_eq!(listed, vec![expected.clone()]);
         assert!(!game.join("nested/a.txt").exists());
         let written = merge(&source, &game, false).unwrap();
-        assert_eq!(written, vec!["nested/a.txt".to_string()]);
+        assert_eq!(written, vec![expected]);
         assert_eq!(fs::read(game.join("nested/a.txt")).unwrap(), b"a");
         let _ = fs::remove_dir_all(&dir);
     }
