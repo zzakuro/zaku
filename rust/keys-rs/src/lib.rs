@@ -9,6 +9,7 @@ use pyo3::prelude::*;
 
 pub mod js;
 pub mod port;
+pub mod resolve;
 
 /// rusty_alloc: faster than the system allocator per call, and batches on all cores do
 /// not serialize on it.

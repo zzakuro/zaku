@@ -534,6 +534,55 @@ pub fn from_config_vdf(display: String, outcome: Value) -> Result<Value, String>
     Ok(json!([{"$dict": pairs}, note]))
 }
 
+fn home_dir() -> Option<std::path::PathBuf> {
+    if let Ok(profile) = std::env::var("USERPROFILE")
+        && !profile.is_empty()
+    {
+        return Some(std::path::PathBuf::from(profile));
+    }
+    if let Ok(home) = std::env::var("HOME")
+        && !home.is_empty()
+    {
+        return Some(std::path::PathBuf::from(home));
+    }
+    let drive = std::env::var("HOMEDRIVE").ok()?;
+    let path = std::env::var("HOMEPATH").ok()?;
+    if drive.is_empty() && path.is_empty() {
+        None
+    } else {
+        Some(std::path::PathBuf::from(format!("{drive}{path}")))
+    }
+}
+
+fn expanduser_path(text: &str) -> std::path::PathBuf {
+    if (text == "~" || text.starts_with("~/") || text.starts_with("~\\"))
+        && let Some(home) = home_dir()
+    {
+        if text == "~" {
+            return home;
+        }
+        return home.join(&text[2..]);
+    }
+    std::path::PathBuf::from(text)
+}
+
+/// Port of `find_config_vdf` (`depotkeys.py:139`): a `config.vdf` to read, or
+/// `None`. The hint wins over `ZC_STEAM_CONFIG_VDF`; there are no fallback
+/// places to guess (`_CONFIG_VDF_PLACES` is empty).
+pub fn find_config_vdf(hint: &str) -> Option<std::path::PathBuf> {
+    if !hint.is_empty() {
+        let path = expanduser_path(hint);
+        return path.is_file().then_some(path);
+    }
+    let env = std::env::var("ZC_STEAM_CONFIG_VDF").unwrap_or_default();
+    let env = env.trim();
+    if !env.is_empty() {
+        let path = expanduser_path(env);
+        return path.is_file().then_some(path);
+    }
+    None
+}
+
 /// Port of `resolve` (`depotkeys.py:225`). `found` is the glue's answer to
 /// `find_config_vdf` plus the prepared `from_config_vdf` outcome for it:
 /// `{"present": false}` or `{"present": true, "display": ..., "outcome": ...}`.
@@ -615,4 +664,22 @@ pub fn resolve(
         "missing": missing,
         "$log_note": log_note,
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn find_config_vdf_hint() {
+        let dir = std::env::temp_dir().join(format!("depotkeys-rs-test-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let file = dir.join("config.vdf");
+        std::fs::write(&file, b"").unwrap();
+        let hint = file.display().to_string();
+        assert_eq!(find_config_vdf(&hint), Some(file.clone()));
+        let missing = dir.join("missing.vdf").display().to_string();
+        assert_eq!(find_config_vdf(&missing), None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
