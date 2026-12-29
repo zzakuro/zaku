@@ -611,6 +611,11 @@ pub fn set_quiet(quiet: bool) {
     QUIET.store(quiet, std::sync::atomic::Ordering::SeqCst);
 }
 
+/// The quiet flag `set_quiet` last stored.
+pub fn is_quiet() -> bool {
+    QUIET.load(std::sync::atomic::Ordering::SeqCst)
+}
+
 fn log_note(message: &str) {
     if QUIET.load(std::sync::atomic::Ordering::SeqCst) {
         return;
@@ -785,11 +790,20 @@ pub fn parse_raw_depots(text: String) -> Result<Vec<Value>, String> {
 }
 
 const MIRROR_TEMPLATE: &str = "https://manifest.luastools.xyz/m/{depot}/{manifest}";
-const GMRC_TEMPLATES: [&str; 3] = [
-    "https://gmrc.wudrm.com/manifest/{manifest}",
-    "https://manifest.steam.run/api/manifest/{manifest}",
-    "https://manifest.manifestdex.com/{manifest}",
+const GMRC_SERVICES: [(&str, Option<&str>, bool); 3] = [
+    ("https://gmrc.wudrm.com/manifest/{manifest}", None, false),
+    (
+        "https://manifest.steam.run/api/manifest/{manifest}",
+        None,
+        false,
+    ),
+    (
+        "https://manifest.manifestdex.com/{manifest}",
+        Some("ManifestDeX/1.0"),
+        true,
+    ),
 ];
+const CDN_HOSTS: [&str; 1] = ["https://steampipe.akamaized.net"];
 
 fn cache_dir(out: &str) -> PathBuf {
     PathBuf::from(out).join(".zaku").join("depotcache")
@@ -810,7 +824,12 @@ fn has_manifest_magic(raw: &[u8]) -> bool {
 
 /// One HTTPS GET over ureq (native-tls): `None` on a fault, `Some(empty)` on
 /// 404/410, the body on 2xx.
-fn http_get_bytes(url: &str, timeout_secs: u64, retry_after: bool) -> Option<Vec<u8>> {
+fn http_get_bytes(
+    url: &str,
+    timeout_secs: u64,
+    retry_after: bool,
+    agent: Option<&str>,
+) -> Option<Vec<u8>> {
     use std::time::Duration;
     let tls = ureq::tls::TlsConfig::builder()
         .provider(ureq::tls::TlsProvider::NativeTls)
@@ -825,10 +844,18 @@ fn http_get_bytes(url: &str, timeout_secs: u64, retry_after: bool) -> Option<Vec
     let client: ureq::Agent = config.into();
     let mut waited = false;
     loop {
-        match client.get(url).header("User-Agent", "zakuro-cli").call() {
+        match client
+            .get(url)
+            .header(
+                "User-Agent",
+                agent.unwrap_or("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"),
+            )
+            .call()
+        {
             Ok(mut response) => {
                 let status = response.status().as_u16();
                 if status == 404 || status == 410 {
+                    log_note(&format!("{url} -> HTTP {status}"));
                     return Some(Vec::new());
                 }
                 if !(200..300).contains(&status) {
@@ -837,22 +864,39 @@ fn http_get_bytes(url: &str, timeout_secs: u64, retry_after: bool) -> Option<Vec
                             .headers()
                             .get("Retry-After")
                             .and_then(|value| value.to_str().ok())
-                            .and_then(|text| text.trim().parse::<i64>().ok())
-                            .map(|n| n.min(5))
+                            .and_then(parse_retry_after)
                             .unwrap_or(0);
                         if wait > 0 {
                             waited = true;
+                            log_note(&format!("{url} -> HTTP 429, waiting {wait}s as it asked"));
                             std::thread::sleep(Duration::from_secs(wait as u64));
                             continue;
                         }
                     }
+                    log_warn(&format!("{url} -> HTTP {status}"));
                     return None;
                 }
                 return response.body_mut().read_to_vec().ok();
             }
-            Err(_) => return None,
+            Err(error) => {
+                log_warn(&format!("{url} -> {error}"));
+                return None;
+            }
         }
     }
+}
+
+/// Port of `cdn.parse_retry_after` with the default cap of 5.
+fn parse_retry_after(value: &str) -> Option<i64> {
+    let text = value.trim();
+    if text.is_empty() || !text.chars().all(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    let seconds = text.parse::<i64>().ok()?;
+    if seconds <= 0 {
+        return None;
+    }
+    Some(seconds.min(5))
 }
 
 fn fill_template(template: &str, depot_id: i64, manifest_id: i64, app_id: i64) -> String {
@@ -860,6 +904,30 @@ fn fill_template(template: &str, depot_id: i64, manifest_id: i64, app_id: i64) -
         .replace("{depot}", &depot_id.to_string())
         .replace("{manifest}", &manifest_id.to_string())
         .replace("{app}", &app_id.to_string())
+}
+
+fn value_as_i64(value: &Value) -> Option<i64> {
+    match value {
+        Value::Number(number) => number.as_i64(),
+        Value::Object(map) => map
+            .get("$int")
+            .and_then(Value::as_str)
+            .and_then(|text| text.parse().ok()),
+        _ => None,
+    }
+}
+
+/// Port of `cdn._manifest_is`: do these bytes describe exactly this depot at
+/// exactly this manifest?
+fn manifest_matches(raw: &[u8], depot_id: i64, manifest_id: i64) -> bool {
+    match manifest_rs::port::read_from_bytes(raw.to_vec(), String::new()) {
+        Ok(Some(info)) => {
+            value_as_i64(info.get("depot_id").unwrap_or(&Value::Null)) == Some(depot_id)
+                && value_as_i64(info.get("manifest_id").unwrap_or(&Value::Null))
+                    == Some(manifest_id)
+        }
+        _ => false,
+    }
 }
 
 /// One route over the manifest cache and an HTTPS template: `(raw, where, absent)`.
@@ -875,17 +943,39 @@ fn try_route(
         let target = manifest_file(out, depot_id, manifest_id);
         if target.is_file()
             && let Ok(raw) = std::fs::read(&target)
-            && has_manifest_magic(&raw)
+            && !raw.is_empty()
         {
-            return (Some(raw), format!("cache {}", target.display()), false);
+            if manifest_matches(&raw, depot_id, manifest_id) {
+                return (Some(raw), format!("cache {}", target.display()), false);
+            }
+            let name = target
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            log_warn(&format!("{name} in the cache does not match; refetching"));
         }
     }
     let url = fill_template(template, depot_id, manifest_id, app_id);
-    match http_get_bytes(&url, 120, retry_after) {
-        None => (None, String::new(), false),
-        Some(body) if body.is_empty() => (None, String::new(), true),
-        Some(body) if !has_manifest_magic(&body) => (None, String::new(), true),
+    let mut incomplete = false;
+    match http_get_bytes(&url, 120, retry_after, None) {
+        None => incomplete = true,
+        Some(body) if body.is_empty() => {}
+        Some(body) if !has_manifest_magic(&body) => {
+            log_warn(&format!(
+                "{url} returned {} bytes that are not a manifest",
+                body.len()
+            ));
+        }
+        Some(body) if !manifest_matches(&body, depot_id, manifest_id) => {
+            log_warn(&format!(
+                "{url} returned a manifest for a different build; not using it"
+            ));
+        }
         Some(body) => {
+            log_note(&format!(
+                "manifest {depot_id}/{manifest_id} from {url} ({} bytes)",
+                body.len()
+            ));
             if !out.is_empty() {
                 let target = manifest_file(out, depot_id, manifest_id);
                 if let Some(parent) = target.parent() {
@@ -893,9 +983,19 @@ fn try_route(
                 }
                 let _ = std::fs::write(&target, &body);
             }
-            (Some(body), url, false)
+            return (Some(body), url, false);
         }
     }
+    if incomplete {
+        log_warn(&format!(
+            "a source did not answer for depot {depot_id} manifest {manifest_id}"
+        ));
+    } else {
+        log_warn(&format!(
+            "no source had a manifest for depot {depot_id} manifest {manifest_id}"
+        ));
+    }
+    (None, String::new(), !incomplete)
 }
 
 fn try_mirror(
@@ -932,26 +1032,125 @@ fn try_archive(
     ))
 }
 
+/// Port of `cdn._parse_code`: a bare unsigned decimal, or one inside
+/// `{"content": "..."}`.
+fn parse_code(text: &str) -> String {
+    let stripped = text.trim();
+    if !stripped.is_empty()
+        && stripped.chars().count() <= 24
+        && stripped.chars().all(|c| c.is_ascii_digit())
+    {
+        return stripped.to_string();
+    }
+    let Some(start) = stripped.find("\"content\"") else {
+        return String::new();
+    };
+    let rest = &stripped[start + 9..];
+    let Some(open) = rest.find('"') else {
+        return String::new();
+    };
+    let after = &rest[open + 1..];
+    let Some(close) = after.find('"') else {
+        return String::new();
+    };
+    let candidate = after[..close].trim();
+    if !candidate.is_empty()
+        && candidate.chars().count() <= 24
+        && candidate.chars().all(|c| c.is_ascii_digit())
+    {
+        return candidate.to_string();
+    }
+    String::new()
+}
+
+/// Port of `gmrc.request_code`: `(code, where)`, `("", "")` when no service
+/// answered with a code.
+fn request_code(manifest_id: i64) -> (String, String) {
+    for (template, agent, retry_after) in GMRC_SERVICES {
+        let url = template.replace("{manifest}", &manifest_id.to_string());
+        let Some(body) = http_get_bytes(&url, 45, retry_after, agent) else {
+            continue;
+        };
+        if body.is_empty() {
+            continue;
+        }
+        let text = String::from_utf8_lossy(&body);
+        let code = parse_code(&text);
+        if !code.is_empty() {
+            return (code, url);
+        }
+        log_warn(&format!("{url} did not answer with a request code"));
+    }
+    (String::new(), String::new())
+}
+
+/// The content-host route: a request code from a third-party service, then the
+/// manifest from Valve's own content host.
 fn try_cdn(
     depot_id: i64,
     manifest_id: i64,
     out: &str,
 ) -> Result<(Option<Vec<u8>>, String), String> {
-    for template in GMRC_TEMPLATES {
-        let url = fill_template(template, depot_id, manifest_id, 0);
-        if let Some(body) = http_get_bytes(&url, 120, template.contains("manifestdex"))
-            && !body.is_empty()
+    if !out.is_empty() {
+        let target = manifest_file(out, depot_id, manifest_id);
+        if target.is_file()
+            && let Ok(raw) = std::fs::read(&target)
+            && !raw.is_empty()
         {
-            if !out.is_empty() {
-                let target = manifest_file(out, depot_id, manifest_id);
-                if let Some(parent) = target.parent() {
-                    let _ = std::fs::create_dir_all(parent);
-                }
-                let _ = std::fs::write(&target, &body);
+            if manifest_matches(&raw, depot_id, manifest_id) {
+                return Ok((Some(raw), format!("cache {}", target.display())));
             }
-            return Ok((Some(body), url));
+            let name = target
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            log_warn(&format!("{name} in the cache does not match; refetching"));
         }
     }
+    let (code, where_) = request_code(manifest_id);
+    if code.is_empty() {
+        log_warn(&format!(
+            "no service gave a request code for manifest {manifest_id}"
+        ));
+        return Ok((None, String::new()));
+    }
+    for host in CDN_HOSTS {
+        let url = format!("{host}/depot/{depot_id}/manifest/{manifest_id}/5/{code}");
+        let Some(body) = http_get_bytes(&url, 45, false, None) else {
+            continue;
+        };
+        if body.is_empty() {
+            continue;
+        }
+        if !has_manifest_magic(&body) {
+            log_warn(&format!(
+                "{url} returned {} bytes that are not a manifest",
+                body.len()
+            ));
+            continue;
+        }
+        if !manifest_matches(&body, depot_id, manifest_id) {
+            log_warn(&format!(
+                "{url} returned a manifest for a different build; not using it"
+            ));
+            continue;
+        }
+        log_note(&format!(
+            "manifest {depot_id}/{manifest_id} from {url} ({} bytes, request code from {where_})",
+            body.len()
+        ));
+        if !out.is_empty() {
+            let target = manifest_file(out, depot_id, manifest_id);
+            if let Some(parent) = target.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            let _ = std::fs::write(&target, &body);
+        }
+        return Ok((Some(body), url));
+    }
+    log_warn(&format!(
+        "no content host had a manifest for depot {depot_id} manifest {manifest_id}"
+    ));
     Ok((None, String::new()))
 }
 

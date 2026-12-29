@@ -303,6 +303,7 @@ pub(super) fn resolve_appid(
     }
     let resolved = steamapi_rs::port::resolve(query.to_string())
         .map_err(|e| e.strip_prefix("SystemExit: ").unwrap_or(&e).to_string())?;
+    super::steamapi::flush_log(quiet);
     match resolved {
         Some(info) => {
             let attrs = info.get("attrs").unwrap_or(&info);

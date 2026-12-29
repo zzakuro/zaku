@@ -62,6 +62,8 @@ pub struct ResolveOutcome {
     pub missing: Vec<i64>,
     pub suspect: Vec<i64>,
     pub warnings: Vec<String>,
+    /// `log.note` lines resolve emits (the key database / ManifestHub source).
+    pub notes: Vec<String>,
 }
 
 fn home_dir() -> Option<PathBuf> {
@@ -675,6 +677,7 @@ fn read_config_vdf(path: &Path, display: &str, warnings: &mut Vec<String>) -> Va
 pub fn resolve(input: &ResolveInput, fetch: Fetch<'_>) -> ResolveOutcome {
     let mut res = port::new_resolution();
     let mut warnings: Vec<String> = Vec::new();
+    let mut notes: Vec<String> = Vec::new();
 
     // 1. a keys file from the provider
     if !input.keys_file.is_empty() {
@@ -693,6 +696,11 @@ pub fn resolve(input: &ResolveInput, fetch: Fetch<'_>) -> ResolveOutcome {
             }
         };
         if !found.is_empty() {
+            notes.push(format!(
+                "depot keys: {} from {}",
+                found.len(),
+                input.keys_file
+            ));
             let offered = encoded_map(&found);
             let _ = port::offer(&mut res, &offered, "provider");
         }
@@ -729,6 +737,7 @@ pub fn resolve(input: &ResolveInput, fetch: Fetch<'_>) -> ResolveOutcome {
         if !keys.is_empty() {
             set_attr(&mut res, "keydb", Value::String(note.clone()));
             set_attr(&mut res, "keydb_entries", json!(keys.len()));
+            notes.push(format!("key database: {note}"));
             let offered = encoded_map(&keys);
             let _ = port::offer(&mut res, &offered, "keydb");
         } else {
@@ -744,6 +753,7 @@ pub fn resolve(input: &ResolveInput, fetch: Fetch<'_>) -> ResolveOutcome {
         if !second.is_empty() {
             set_attr(&mut res, "manifesthub", Value::String(note.clone()));
             set_attr(&mut res, "manifesthub_entries", json!(second.len()));
+            notes.push(format!("ManifestHub: {note}"));
             let second_value = encoded_map(&second);
             let _ = port::corroborate(&mut res, second_value, Some(wanted_value.clone()));
         } else {
@@ -795,6 +805,7 @@ pub fn resolve(input: &ResolveInput, fetch: Fetch<'_>) -> ResolveOutcome {
         missing,
         suspect,
         warnings,
+        notes,
     }
 }
 

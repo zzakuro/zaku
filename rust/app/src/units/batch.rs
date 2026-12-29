@@ -18,7 +18,7 @@ use super::appinfo::{
     resolve_appid,
 };
 use super::common::{
-    banner, env_str, err_line, error, expand_user, home_dir, join_path, note, norm_path, out_text,
+    banner, env_str, err_line, error, expand_user, home_dir, join_path, norm_path, note, out_text,
     py_json, rule, warn,
 };
 
@@ -139,8 +139,9 @@ fn parse_args(matches: &ArgMatches) -> Result<BatchArgs, ExitCode> {
             let name = text.split('=').next().unwrap_or("");
             let inline = text.split_once('=').map(|(_, v)| v.to_string());
             let mut value = |flag: &str| -> Result<String, ExitCode> {
-                take_value(&mut iter, inline.clone())
-                    .ok_or_else(|| arg_error("batch", &format!("argument {flag}: expected one argument")))
+                take_value(&mut iter, inline.clone()).ok_or_else(|| {
+                    arg_error("batch", &format!("argument {flag}: expected one argument"))
+                })
             };
             match name {
                 "--quiet" => a.quiet = true,
@@ -191,13 +192,19 @@ fn parse_args(matches: &ArgMatches) -> Result<BatchArgs, ExitCode> {
                     let _ = value(name)?;
                 }
                 _ => {
-                    return Err(arg_error("batch", &format!("unrecognized arguments: {text}")));
+                    return Err(arg_error(
+                        "batch",
+                        &format!("unrecognized arguments: {text}"),
+                    ));
                 }
             }
             continue;
         }
         if positionals.len() >= 2 {
-            return Err(arg_error("batch", &format!("unrecognized arguments: {text}")));
+            return Err(arg_error(
+                "batch",
+                &format!("unrecognized arguments: {text}"),
+            ));
         }
         positionals.push(text);
     }
@@ -210,7 +217,10 @@ fn parse_args(matches: &ArgMatches) -> Result<BatchArgs, ExitCode> {
         _ => positionals.remove(1),
     };
     if a.list.is_empty() {
-        return Err(arg_error("batch", "the following arguments are required: list"));
+        return Err(arg_error(
+            "batch",
+            "the following arguments are required: list",
+        ));
     }
     if !matches!(a.via.as_str(), "depots" | "app") {
         return Err(arg_error(
@@ -427,11 +437,7 @@ fn quickly_strip(message: &str) -> String {
 
 fn depot_maxsize(depot: &Value) -> i64 {
     let attrs = marker_attrs(depot);
-    let holder = attrs.unwrap_or_else(|| {
-        depot
-            .as_object()
-            .expect("depot value is an object")
-    });
+    let holder = attrs.unwrap_or_else(|| depot.as_object().expect("depot value is an object"));
     holder.get("maxsize").and_then(Value::as_i64).unwrap_or(0)
 }
 
@@ -874,7 +880,8 @@ fn work(
 ) -> Result<String, String> {
     let started = Instant::now();
     let app = job.title.clone();
-    let (appid, name) = resolve_appid(&app, &options.folder, options.quiet).map_err(|e| quickly_strip(&e))?;
+    let (appid, name) =
+        resolve_appid(&app, &options.folder, options.quiet).map_err(|e| quickly_strip(&e))?;
     if appid == 0 {
         return Err(format!(
             "'{app}' does not resolve to an app id. Pass a numeric id, or give the game name the store knows it by."
@@ -882,6 +889,7 @@ fn work(
     }
     job.lock().appid = appid;
     job.payload_set("name", Value::String(name.clone()));
+    job.set_phase("app info");
 
     match gamefixes_rs::port::fixes(&appid.to_string()) {
         Err(message) => {
@@ -899,9 +907,14 @@ fn work(
         }
     }
 
-    let info_value =
-        load_appinfo(appid, &options.steamcmd_exe, &options.steam_home, creds, options.quiet)
-            .map_err(|e| quickly_strip(&e))?;
+    let info_value = load_appinfo(
+        appid,
+        &options.steamcmd_exe,
+        &options.steam_home,
+        creds,
+        options.quiet,
+    )
+    .map_err(|e| quickly_strip(&e))?;
     let mut info = AppInfoView::from_value(&info_value)
         .ok_or_else(|| "steamcmd returned no app info".to_string())?;
     if !name.is_empty() && info.name.is_empty() {
@@ -927,6 +940,10 @@ fn work(
 
 fn run_job(job: &Arc<Job>, options: &Options, creds: &steamcmd_rs::port::Credentials) {
     job.set_state(STATE_RUNNING);
+    let sink_job = Arc::clone(job);
+    let _sink = super::common::using_sink(Box::new(move |line: &str| {
+        sink_job.append(line.to_string());
+    }));
     match work(job, options, creds) {
         Ok(line) => {
             let mut inner = job.lock();
@@ -936,7 +953,18 @@ fn run_job(job: &Arc<Job>, options: &Options, creds: &steamcmd_rs::port::Credent
         Err(message) => {
             let mut inner = job.lock();
             inner.state = STATE_FAILED.into();
-            inner.error = message;
+            let text = message.trim();
+            inner.error = if text.is_empty() {
+                "stopped with no message".to_string()
+            } else {
+                text.to_string()
+            };
+            let error = inner.error.clone();
+            inner.log.push(error);
+            if inner.log.len() > MAX_LOG_LINES {
+                let cut = inner.log.len() / 2;
+                inner.log.drain(..cut);
+            }
         }
     }
 }
@@ -990,10 +1018,14 @@ fn job_title(job: &Job, inner: &Inner) -> String {
         Some(Value::String(text)) if !text.is_empty() => text.clone(),
         _ => String::new(),
     };
-    (if name.is_empty() { job.title.clone() } else { name })
-        .chars()
-        .take(32)
-        .collect()
+    (if name.is_empty() {
+        job.title.clone()
+    } else {
+        name
+    })
+    .chars()
+    .take(32)
+    .collect()
 }
 
 fn job_detail(inner: &Inner) -> String {
@@ -1191,7 +1223,10 @@ impl Outcome {
             "fixes_applied".into(),
             Value::Array(self.fixes_applied.clone()),
         );
-        map.insert("fixes_reason".into(), Value::String(self.fixes_reason.clone()));
+        map.insert(
+            "fixes_reason".into(),
+            Value::String(self.fixes_reason.clone()),
+        );
         map.insert(
             "log".into(),
             Value::Array(self.log.iter().cloned().map(Value::String).collect()),
@@ -1379,10 +1414,7 @@ fn print_report(outcomes: &[Outcome]) {
             } else {
                 outcome.app.clone()
             };
-            err_line(&format!(
-                "{:>9}  {app_text}  {}",
-                "", outcome.fixes_reason
-            ));
+            err_line(&format!("{:>9}  {app_text}  {}", "", outcome.fixes_reason));
         }
     }
 }
@@ -1483,7 +1515,12 @@ pub fn run(_command: &str, matches: &ArgMatches) -> ExitCode {
         Some(value) => value,
         None => {
             let from_env = env_str("ZC_MAX_RUNNING");
-            from_env.trim().parse::<i64>().ok().filter(|v| *v > 0).unwrap_or(2)
+            from_env
+                .trim()
+                .parse::<i64>()
+                .ok()
+                .filter(|v| *v > 0)
+                .unwrap_or(2)
         }
     };
     let limit = max_running.max(1) as usize;
@@ -1503,7 +1540,9 @@ pub fn run(_command: &str, matches: &ArgMatches) -> ExitCode {
             std::thread::sleep(REDRAW_INTERVAL);
         }
         let job = Arc::new(Job::new(index + 1, apps[index].clone()));
-        jobs.lock().unwrap_or_else(|e| e.into_inner()).push(Arc::clone(&job));
+        jobs.lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(Arc::clone(&job));
         active.fetch_add(1, Ordering::SeqCst);
         let worker_options = Arc::clone(&options);
         let worker_creds = creds.clone();
@@ -1550,7 +1589,10 @@ pub fn run(_command: &str, matches: &ArgMatches) -> ExitCode {
         out_text(&text);
     }
 
-    let failed = counts.get(STATE_FAILED).and_then(Value::as_i64).unwrap_or(0);
+    let failed = counts
+        .get(STATE_FAILED)
+        .and_then(Value::as_i64)
+        .unwrap_or(0);
     let stopped = counts
         .get(STATE_CANCELLED)
         .and_then(Value::as_i64)

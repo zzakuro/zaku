@@ -199,7 +199,7 @@ fn plan_json(plan: &Map<String, Value>) -> Value {
 }
 
 use crate::units::appinfo::{AppInfoView, credentials, human, load_appinfo};
-use crate::units::common::{home_dir, join_path, norm_path, py_json, py_int, py_repr};
+use crate::units::common::{home_dir, join_path, norm_path, py_int, py_json, py_repr};
 use std::path::PathBuf;
 use steamcmd_rs::port::Credentials;
 
@@ -364,10 +364,8 @@ fn read_package_dir(root: &Path, appid: i64) -> Result<Pkg, String> {
         if !name.to_lowercase().ends_with(".lua") {
             continue;
         }
-        let parsed = luatools_rs::port::read_lua(
-            Value::String(path.to_string_lossy().into_owned()),
-            appid,
-        );
+        let parsed =
+            luatools_rs::port::read_lua(Value::String(path.to_string_lossy().into_owned()), appid);
         let Ok(plan) = parsed else {
             continue;
         };
@@ -483,13 +481,13 @@ fn extract_zip(src: &Path, staging: &Path) -> Result<(), String> {
             .filter(|p| !p.is_empty() && *p != ".")
             .collect();
         if bad || parts.contains(&"..") {
-            return Err(format!("refusing {orig}: it writes outside the destination"));
+            return Err(format!(
+                "refusing {orig}: it writes outside the destination"
+            ));
         }
     }
     for index in 0..archive.len() {
-        let mut entry = archive
-            .by_index(index)
-            .map_err(|err| format!("{err}"))?;
+        let mut entry = archive.by_index(index).map_err(|err| format!("{err}"))?;
         let raw = entry
             .name()
             .map_err(|err| format!("{err}"))?
@@ -579,7 +577,13 @@ fn manifest_sidecar(
                 .and_then(|t| t.first())
                 .and_then(|v| v.get("$bytes"))
                 .and_then(Value::as_array)
-                .map(|items| items.iter().filter_map(Value::as_u64).map(|n| n as u8).collect());
+                .map(|items| {
+                    items
+                        .iter()
+                        .filter_map(Value::as_u64)
+                        .map(|n| n as u8)
+                        .collect()
+                });
             let where_from = tuple
                 .and_then(|t| t.get(1))
                 .and_then(Value::as_str)
@@ -686,7 +690,15 @@ fn dict_pairs(value: &Value) -> Vec<(Value, Value)> {
 fn plan_depot_ids(attrs: &Map<String, Value>) -> Vec<i64> {
     let appid = as_i64(attrs.get("appid").unwrap_or(&Value::Null));
     let mut seen: std::collections::BTreeSet<i64> = std::collections::BTreeSet::new();
-    for key in ["depots", "keys", "hashes", "disabled_depots", "disabled_keys", "names", "sizes"] {
+    for key in [
+        "depots",
+        "keys",
+        "hashes",
+        "disabled_depots",
+        "disabled_keys",
+        "names",
+        "sizes",
+    ] {
         if let Some(map) = attrs.get(key).and_then(Value::as_object) {
             for depot in map.keys().filter_map(|k| k.parse::<i64>().ok()) {
                 seen.insert(depot);
@@ -700,7 +712,10 @@ fn plan_depot_ids(attrs: &Map<String, Value>) -> Vec<i64> {
 }
 
 /// `resolve_manifests`: pinned beats public, public beats a commented pin.
-fn resolve_manifests(attrs: &Map<String, Value>, public: &std::collections::BTreeMap<i64, i64>) -> Vec<Resolved> {
+fn resolve_manifests(
+    attrs: &Map<String, Value>,
+    public: &std::collections::BTreeMap<i64, i64>,
+) -> Vec<Resolved> {
     let map_i64 = |key: &str| -> std::collections::BTreeMap<i64, i64> {
         let mut out = std::collections::BTreeMap::new();
         if let Some(map) = attrs.get(key).and_then(Value::as_object) {
@@ -1062,7 +1077,12 @@ fn run_luatools(matches: &ArgMatches) -> ExitCode {
             &format!(
                 "ignored {} file(s) that are neither a usable lua nor a named manifest: {}",
                 pkg.stray.len(),
-                pkg.stray.iter().take(6).cloned().collect::<Vec<_>>().join(", ")
+                pkg.stray
+                    .iter()
+                    .take(6)
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .join(", ")
             ),
         );
     }
@@ -1134,7 +1154,9 @@ fn run_luatools(matches: &ArgMatches) -> ExitCode {
         warn("no lua in the package; the manifests will have to speak for themselves");
     }
 
-    let plan_map = plan.as_ref().map(|p| plan_attrs(p).cloned().unwrap_or_default());
+    let plan_map = plan
+        .as_ref()
+        .map(|p| plan_attrs(p).cloned().unwrap_or_default());
     let pinned: Option<std::collections::BTreeSet<i64>> = plan_map.as_ref().map(|attrs| {
         attrs
             .get("depots")
@@ -1190,7 +1212,9 @@ fn run_luatools(matches: &ArgMatches) -> ExitCode {
             .unwrap_or(0)
     };
     if appid == 0 {
-        error("the package names no app id, and a .manifest file does not carry one -- pass --app so the tool knows which app these depots belong to");
+        error(
+            "the package names no app id, and a .manifest file does not carry one -- pass --app so the tool knows which app these depots belong to",
+        );
         return ExitCode::from(1);
     }
 
@@ -1229,10 +1253,8 @@ fn run_luatools(matches: &ArgMatches) -> ExitCode {
     let mut resolved: Vec<Resolved>;
     if let Some(attrs) = &plan_map {
         resolved = resolve_manifests(attrs, &public);
-        let mut by_depot: std::collections::BTreeMap<i64, Resolved> = resolved
-            .into_iter()
-            .map(|r| (r.depot, r))
-            .collect();
+        let mut by_depot: std::collections::BTreeMap<i64, Resolved> =
+            resolved.into_iter().map(|r| (r.depot, r)).collect();
         for entry in &from_sidecar {
             by_depot.insert(entry.depot, entry.clone());
         }
@@ -1244,7 +1266,10 @@ fn run_luatools(matches: &ArgMatches) -> ExitCode {
     let mut target_os = a.os.trim().to_string();
     if a.all_platforms {
         if !target_os.is_empty() {
-            note(quiet, "--all-platforms overrides --os; keeping every platform");
+            note(
+                quiet,
+                "--all-platforms overrides --os; keeping every platform",
+            );
         }
         target_os.clear();
     }
@@ -1295,11 +1320,7 @@ fn run_luatools(matches: &ArgMatches) -> ExitCode {
                 .take(8)
                 .map(|r| {
                     let name = names_map(r.depot);
-                    format!(
-                        "{}={}",
-                        r.depot,
-                        if name.is_empty() { "?" } else { &name }
-                    )
+                    format!("{}={}", r.depot, if name.is_empty() { "?" } else { &name })
                 })
                 .collect();
             error(&format!(
@@ -1331,7 +1352,9 @@ fn run_luatools(matches: &ArgMatches) -> ExitCode {
         ));
     }
     if wanted.is_empty() {
-        error("no depot in this package has a manifest to fetch. `zaku describe` on the lua will say what it does contain.");
+        error(
+            "no depot in this package has a manifest to fetch. `zaku describe` on the lua will say what it does contain.",
+        );
         return ExitCode::from(1);
     }
     let plan_appid = plan_map
@@ -1377,7 +1400,11 @@ fn run_luatools(matches: &ArgMatches) -> ExitCode {
                 &lua_path,
                 &root,
                 source,
-                if plan_appid != 0 { plan_appid } else { asked_appid },
+                if plan_appid != 0 {
+                    plan_appid
+                } else {
+                    asked_appid
+                },
                 quiet,
             );
             match fetched {
@@ -1504,8 +1531,7 @@ fn run_luatools(matches: &ArgMatches) -> ExitCode {
     if let Some(log_note) = resolution.get("$log_note").and_then(Value::as_str) {
         note(quiet, log_note);
     }
-    let mut keys_map: std::collections::BTreeMap<i64, String> =
-        std::collections::BTreeMap::new();
+    let mut keys_map: std::collections::BTreeMap<i64, String> = std::collections::BTreeMap::new();
     for (key, value) in dict_pairs(resolution.get("keys").unwrap_or(&Value::Null)) {
         if let Some(text) = value.as_str() {
             keys_map.insert(as_i64(&key), text.to_string());
@@ -1561,11 +1587,7 @@ fn run_luatools(matches: &ArgMatches) -> ExitCode {
     }
 
     let (installdir, info_name, info_buildid) = match &info {
-        Some(view) => (
-            view.installdir.clone(),
-            view.name.clone(),
-            view.buildid,
-        ),
+        Some(view) => (view.installdir.clone(), view.name.clone(), view.buildid),
         None => (String::new(), format!("app {appid}"), 0),
     };
     let folder = match appinfo_rs::port::destination(
@@ -1622,7 +1644,12 @@ fn run_luatools(matches: &ArgMatches) -> ExitCode {
         warn(&format!(
             "{} depot(s) have no readable manifest file, so their size is not in this estimate: {}. What is quoted is therefore a floor, and the free-space check can only be as good as it is.",
             unsized_list.len(),
-            unsized_list.iter().take(10).cloned().collect::<Vec<_>>().join(", ")
+            unsized_list
+                .iter()
+                .take(10)
+                .cloned()
+                .collect::<Vec<_>>()
+                .join(", ")
         ));
     }
 
@@ -1781,7 +1808,13 @@ fn run_luatools(matches: &ArgMatches) -> ExitCode {
             &join_path(&root, "logs"),
             &format!("luatools-{appid}-{}.log", entry.depot),
         );
-        let marker = depot_marker(entry.depot, entry.manifest, &branch, 0, &names_map(entry.depot));
+        let marker = depot_marker(
+            entry.depot,
+            entry.manifest,
+            &branch,
+            0,
+            &names_map(entry.depot),
+        );
         let result = depotdownloader_rs::port::download_depot(
             appid,
             marker,
@@ -1817,7 +1850,8 @@ fn run_luatools(matches: &ArgMatches) -> ExitCode {
             obj.insert("why".to_string(), Value::String(entry.why.clone()));
         }
         results.push(entry_json);
-        if let Ok(Value::Object(map)) = depotdownloader_rs::port::manifest_dates(result.all_lines.clone())
+        if let Ok(Value::Object(map)) =
+            depotdownloader_rs::port::manifest_dates(result.all_lines.clone())
             && let Some(pairs) = map.get("$dict").and_then(Value::as_array)
         {
             for pair in pairs {
@@ -1872,15 +1906,16 @@ fn run_luatools(matches: &ArgMatches) -> ExitCode {
             }
             continue;
         }
-        let empty_reason = if result.ok && result.bytes_on_disk == 0 && !holds_game_files(Path::new(&dest)) {
-            if missing.contains(&entry.depot) {
-                Some("no key for an encrypted depot, so there was nothing to write".to_string())
+        let empty_reason =
+            if result.ok && result.bytes_on_disk == 0 && !holds_game_files(Path::new(&dest)) {
+                if missing.contains(&entry.depot) {
+                    Some("no key for an encrypted depot, so there was nothing to write".to_string())
+                } else {
+                    Some("it wrote nothing".to_string())
+                }
             } else {
-                Some("it wrote nothing".to_string())
-            }
-        } else {
-            None
-        };
+                None
+            };
         if let Some(empty) = empty_reason {
             failed += 1;
             error(&format!(
@@ -1914,8 +1949,7 @@ fn run_luatools(matches: &ArgMatches) -> ExitCode {
     }
 
     // ---- record which build this is
-    let mut by_manifest: std::collections::BTreeMap<i64, Value> =
-        std::collections::BTreeMap::new();
+    let mut by_manifest: std::collections::BTreeMap<i64, Value> = std::collections::BTreeMap::new();
     for result in &results {
         if let Some(manifests) = result.get("manifests").and_then(Value::as_object) {
             for manifest in manifests.values() {
@@ -2080,10 +2114,7 @@ fn run_luatools(matches: &ArgMatches) -> ExitCode {
         }
     }
 
-    note(
-        quiet,
-        &format!("done: {} in {dest}", human(dir_total)),
-    );
+    note(quiet, &format!("done: {} in {dest}", human(dir_total)));
     drop(keys_dir_guard);
     ExitCode::SUCCESS
 }

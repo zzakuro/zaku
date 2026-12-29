@@ -2666,6 +2666,39 @@ fn python_string() -> String {
     let Some(exe) = which("python").or_else(|| which("python3")) else {
         return String::new();
     };
+    // `which` builds the PATH extension from PATHEXT (`.EXE`); on Windows use
+    // the on-disk name (`python.exe`) so the interpreter reports the same
+    // `sys.executable` the Python original prints.
+    let exe = if cfg!(windows) {
+        let name = exe
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("")
+            .to_lowercase();
+        let actual = exe.parent().and_then(|dir| {
+            std::fs::read_dir(dir).ok()?.flatten().find_map(|entry| {
+                let found = entry.file_name();
+                (found.to_str()?.to_lowercase() == name).then(|| dir.join(found))
+            })
+        });
+        actual.unwrap_or(exe)
+    } else {
+        exe
+    };
+    if let Ok(output) = Program::new(&exe)
+        .args([
+            "-c",
+            "import platform, sys; print(f'{platform.python_version()} at {sys.executable}')",
+        ])
+        .stdin(Stdio::null())
+        .output()
+        && output.status.success()
+    {
+        let text = String::from_utf8_lossy(&output.stdout).trim().to_string();
+        if !text.is_empty() {
+            return text;
+        }
+    }
     let Ok(output) = Program::new(&exe)
         .arg("--version")
         .stdin(Stdio::null())

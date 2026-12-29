@@ -221,6 +221,10 @@ fn resolve_raw(
         allow_suspect: options.allow_suspect,
     };
     let outcome = keys_rs::resolve::resolve(&input, None);
+    let quiet = fetch_rs::port::is_quiet();
+    for line in &outcome.notes {
+        note(quiet, line);
+    }
     for warning in &outcome.warnings {
         warn(warning);
     }

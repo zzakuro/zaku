@@ -133,9 +133,7 @@ pub fn serve_listener(
         listener.set_nonblocking(true)?;
         let listener = tokio::net::TcpListener::from_std(listener)?;
         let server = Arc::new(Server::new(token, out, max_running));
-        let app = Router::new()
-            .fallback(http::handle)
-            .with_state(server);
+        let app = Router::new().fallback(http::handle).with_state(server);
         axum::serve(listener, app).await
     })
 }

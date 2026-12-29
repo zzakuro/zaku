@@ -16,6 +16,14 @@ use super::common::{banner, note, out_text, py_json, rule, warn};
 static LOG_LINES: OnceLock<Mutex<Vec<(String, String)>>> = OnceLock::new();
 
 fn collect(level: &str, message: &str) {
+    let prefix = match level {
+        "warn" => "  !!",
+        "error" => "  XX",
+        _ => "  ..",
+    };
+    if super::common::sink_line(format!("{prefix} {message}")) {
+        return;
+    }
     if let Some(lines) = LOG_LINES.get()
         && let Ok(mut guard) = lines.lock()
     {
@@ -70,7 +78,7 @@ pub(crate) fn install_transport() {
     steamapi_rs::port::set_fetcher(store_fetch);
 }
 
-fn flush_log(quiet: bool) {
+pub(super) fn flush_log(quiet: bool) {
     if let Some(lines) = LOG_LINES.get()
         && let Ok(mut guard) = lines.lock()
     {

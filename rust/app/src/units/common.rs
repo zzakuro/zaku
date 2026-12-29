@@ -1,6 +1,7 @@
 //! Shared helpers for the native CLI glue: stderr/stdout formatting that matches
 //! `log.py`, Python-style `json.dumps`, and `pathlib`-style path display.
 
+use std::cell::RefCell;
 use std::io::Write;
 use std::path::{Component, Path, PathBuf};
 use std::process::ExitCode;
@@ -17,23 +18,77 @@ pub fn err_line(text: &str) {
     let _ = out.flush();
 }
 
+type Sink = Box<dyn Fn(&str)>;
+
+thread_local! {
+    /// The calling thread's log sink, as `log.set_sink` installs. A job's log
+    /// keeps every line, including notes, regardless of `--quiet`.
+    static SINK: RefCell<Option<Sink>> = const { RefCell::new(None) };
+}
+
+/// Hand one already-formatted line to the calling thread's sink. `true` when a
+/// sink took it, so a caller knows not to print the line itself.
+pub fn sink_line(line: String) -> bool {
+    to_sink(line)
+}
+
+fn to_sink(line: String) -> bool {
+    SINK.with(|slot| match slot.borrow().as_ref() {
+        Some(sink) => {
+            sink(&line);
+            true
+        }
+        None => false,
+    })
+}
+
+pub struct SinkGuard {
+    previous: Option<Sink>,
+}
+
+impl Drop for SinkGuard {
+    fn drop(&mut self) {
+        let previous = self.previous.take();
+        SINK.with(|slot| *slot.borrow_mut() = previous);
+    }
+}
+
+/// Install a sink for the calling thread until the guard is dropped.
+pub fn using_sink(sink: Sink) -> SinkGuard {
+    let previous = SINK.with(|slot| slot.replace(Some(sink)));
+    SinkGuard { previous }
+}
+
 pub fn note(quiet: bool, text: &str) {
+    if to_sink(format!("  .. {text}")) {
+        return;
+    }
     if !quiet {
         err_line(&format!("  .. {text}"));
     }
 }
 
 pub fn warn(text: &str) {
+    if to_sink(format!("  !! {text}")) {
+        return;
+    }
     err_line(&format!("  !! {text}"));
 }
 
 pub fn error(text: &str) {
+    if to_sink(format!("  XX {text}")) {
+        return;
+    }
     err_line(&format!("  XX {text}"));
 }
 
 pub fn rule(quiet: bool, title: &str) {
     if !quiet {
         let dashes = 58usize.saturating_sub(title.chars().count());
+        let line = format!("  .. -- {title} {}", "-".repeat(dashes));
+        if to_sink(line) {
+            return;
+        }
         err_line(&format!("  .. -- {title} {}", "-".repeat(dashes)));
     }
 }
