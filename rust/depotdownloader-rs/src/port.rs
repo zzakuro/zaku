@@ -1267,10 +1267,27 @@ fn which(name: &str) -> Option<PathBuf> {
         return candidate.is_file().then_some(candidate);
     }
     let path = std::env::var_os("PATH")?;
+    let pathext: Vec<String> = if cfg!(windows) {
+        std::env::var("PATHEXT")
+            .unwrap_or_else(|_| ".COM;.EXE;.BAT;.CMD".to_string())
+            .split(';')
+            .map(str::trim)
+            .filter(|ext| !ext.is_empty())
+            .map(str::to_string)
+            .collect()
+    } else {
+        Vec::new()
+    };
     for dir in std::env::split_paths(&path) {
         let candidate = dir.join(name);
         if candidate.is_file() {
             return Some(candidate);
+        }
+        for ext in &pathext {
+            let with_ext = dir.join(format!("{name}{ext}"));
+            if with_ext.is_file() {
+                return Some(with_ext);
+            }
         }
     }
     None
@@ -1480,39 +1497,93 @@ pub fn dotnet_major() -> i64 {
     let Some(dotnet) = which("dotnet") else {
         return 0;
     };
-    let Ok(output) = Program::new(dotnet)
-        .arg("--list-runtimes")
-        .stdin(Stdio::null())
-        .output()
-    else {
-        return 0;
-    };
-    let blob = String::from_utf8_lossy(&output.stdout).into_owned();
-    let mut best = 0i64;
-    for line in blob.lines() {
-        let mut parts = line.split_whitespace();
-        if parts.next() == Some("Microsoft.NETCore.App")
-            && let Some(version) = parts.next()
-            && let Some(major) = version
-                .split('.')
-                .next()
-                .and_then(|p| p.parse::<i64>().ok())
-        {
-            best = best.max(major);
+    for args in [["--list-runtimes"], ["--info"], ["--version"]] {
+        let Ok(output) = Program::new(&dotnet)
+            .args(args)
+            .stdin(Stdio::null())
+            .output()
+        else {
+            continue;
+        };
+        let blob = format!(
+            "{}\n{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let mut best = 0i64;
+        for line in blob.lines() {
+            let trimmed = line.trim_start();
+            if let Some(after) = trimmed.strip_prefix("Microsoft.NETCore.App") {
+                if after.starts_with(char::is_whitespace)
+                    && let Some(version) = after.split_whitespace().next()
+                    && let Some(major) = version
+                        .split('.')
+                        .next()
+                        .and_then(|p| p.parse::<i64>().ok())
+                {
+                    best = best.max(major);
+                }
+            }
+        }
+        if best > 0 {
+            return best;
+        }
+        for line in blob.lines() {
+            let trimmed = line.trim_start();
+            let mut parts = trimmed.splitn(3, '.');
+            let major = parts.next().unwrap_or("");
+            let minor = parts.next().unwrap_or("");
+            let rest = parts.next().unwrap_or("");
+            if !major.is_empty()
+                && !minor.is_empty()
+                && !rest.is_empty()
+                && major.chars().all(|c| c.is_ascii_digit())
+                && minor.chars().all(|c| c.is_ascii_digit())
+                && rest.chars().next().is_some_and(|c| c.is_ascii_digit())
+                && let Ok(value) = major.parse::<i64>()
+            {
+                best = best.max(value);
+                break;
+            }
+        }
+        if best > 0 {
+            return best;
         }
     }
-    best
+    0
+}
+
+/// Port of `Version.describe` (`depotdownloader.py:351`).
+impl VersionInfo {
+    pub fn describe(&self) -> String {
+        let first = self
+            .raw
+            .trim()
+            .lines()
+            .next()
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        let head = if first.is_empty() {
+            "version unknown".to_string()
+        } else {
+            first
+        };
+        if !self.known && self.flags.is_empty() {
+            return format!("{head} (no probe answered; no optional flags)");
+        }
+        let tail = if self.known {
+            if self.fork { "fork" } else { "upstream" }
+        } else {
+            "build unknown"
+        };
+        format!("{head} ({tail})")
+    }
 }
 
 /// Port of `installed_version` (`depotdownloader.py:1944`).
 pub fn installed_version(exe: Option<Vec<String>>) -> String {
-    let version = probe_version(exe);
-    let first = version.raw.lines().next().unwrap_or("").trim().to_string();
-    if first.is_empty() {
-        return String::new();
-    }
-
-    first.split_whitespace().next().unwrap_or("").to_string()
+    probe_version(exe).describe()
 }
 
 /// Port of `write_keys_file` (`depotdownloader.py:797`).
@@ -2421,14 +2492,194 @@ fn run_quiet(argv: &[String], timeout_secs: u64) -> Result<(i32, String), String
     ))
 }
 
-/// Port of `steamcmd_ready` (`tools.py:122`).
+/// Port of `steamcmd_ready` (`tools.py:122`): the self-install leaves one of
+/// these markers behind. It does not run the binary.
 pub fn steamcmd_ready(root: &str) -> bool {
-    if !steamcmd_installed(root) {
-        return false;
+    let home = steamcmd_dir(root);
+    [
+        "linux32/steamcmd",
+        "linux64/steamcmd",
+        "steamapps",
+        "package",
+    ]
+    .iter()
+    .any(|marker| home.join(marker).exists())
+}
+
+/// Port of `steamcmd.locate` (`steamcmd.py:238`), returning the message on failure.
+fn steamcmd_locate() -> Result<PathBuf, String> {
+    let windows = cfg!(windows);
+    let here = steamcmd_install_dir();
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    let env = std::env::var("ZC_STEAMCMD").unwrap_or_default();
+    let env = env.trim();
+    if !env.is_empty() {
+        candidates.push(PathBuf::from(expand_user(env)));
     }
-    let binary = steamcmd_dir(root).join(steamcmd_binary());
-    let argv = vec![binary.to_string_lossy().into_owned(), "+quit".to_string()];
-    matches!(run_quiet(&argv, 60), Ok((0, _)))
+    let home = home_dir().map(PathBuf::from);
+    if windows {
+        candidates.push(here.join("steamcmd.exe"));
+        candidates.push(here.join("windows").join("steamcmd.exe"));
+        if let Some(home) = &home {
+            candidates.push(home.join(".steam").join("steamcmd").join("steamcmd.exe"));
+        }
+    } else {
+        candidates.push(here.join("steamcmd.sh"));
+        if let Some(home) = &home {
+            candidates.push(home.join(".steam").join("steamcmd").join("steamcmd.sh"));
+            candidates.push(
+                home.join(".local")
+                    .join("share")
+                    .join("Steam")
+                    .join("steamcmd.sh"),
+            );
+        }
+        candidates.push(PathBuf::from("/usr/local/bin/steamcmd"));
+        candidates.push(PathBuf::from("/opt/steamcmd/steamcmd.sh"));
+        candidates.push(PathBuf::from("/usr/games/steamcmd/steamcmd.sh"));
+    }
+    for candidate in &candidates {
+        if !candidate.is_file() {
+            continue;
+        }
+        if windows
+            && candidate
+                .extension()
+                .map(|ext| !ext.to_string_lossy().eq_ignore_ascii_case("exe"))
+                .unwrap_or(true)
+        {
+            continue;
+        }
+        return Ok(candidate.clone());
+    }
+    let found = if windows {
+        which("steamcmd")
+    } else {
+        which("steamcmd").or_else(|| which("steamcmd.sh"))
+    };
+    if let Some(found) = found
+        && found.is_file()
+        && (!windows
+            || found
+                .extension()
+                .map(|ext| ext.to_string_lossy().eq_ignore_ascii_case("exe"))
+                .unwrap_or(false))
+    {
+        return Ok(found);
+    }
+    let looked: Vec<String> = candidates
+        .iter()
+        .map(|c| c.to_string_lossy().into_owned())
+        .collect();
+    Err(format!(
+        "steamcmd not found. Looked in: {}{}. Install it (`zaku steamcmd install`), or point --steamcmd / ZC_STEAMCMD at one.{}",
+        looked.join(", "),
+        if windows { "" } else { ", $PATH" },
+        if windows {
+            ""
+        } else {
+            " On Windows only steamcmd.exe will do -- a steamcmd.sh beside a linux32/ is the Linux build and cannot run here."
+        }
+    ))
+}
+
+/// Python `f"{platform.system()} {platform.release()} ({platform.machine()})"`.
+fn platform_string() -> String {
+    let windows = cfg!(windows);
+    let system = if windows {
+        "Windows"
+    } else if cfg!(target_os = "macos") {
+        "Darwin"
+    } else if cfg!(target_os = "linux") {
+        "Linux"
+    } else {
+        std::env::consts::OS
+    };
+    let release = if windows {
+        let mut value = String::new();
+        if let Ok(output) = Program::new("cmd")
+            .args(["/C", "ver"])
+            .stdin(Stdio::null())
+            .output()
+        {
+            let blob = String::from_utf8_lossy(&output.stdout);
+            if let Some(after) = blob.split("Version ").nth(1) {
+                let number = after
+                    .split(&[']', '\r', '\n', ' '][..])
+                    .next()
+                    .unwrap_or("");
+                let parts: Vec<&str> = number.split('.').collect();
+                let major = parts
+                    .first()
+                    .and_then(|p| p.parse::<i64>().ok())
+                    .unwrap_or(0);
+                let build = parts
+                    .get(2)
+                    .and_then(|p| p.parse::<i64>().ok())
+                    .unwrap_or(0);
+                if build >= 22000 {
+                    value = "11".to_string();
+                } else if major == 10 {
+                    value = "10".to_string();
+                } else if major > 0 {
+                    value = parts.first().unwrap_or(&"").to_string();
+                }
+            }
+        }
+        value
+    } else {
+        Program::new("uname")
+            .arg("-r")
+            .stdin(Stdio::null())
+            .output()
+            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+            .unwrap_or_default()
+    };
+    let machine = match std::env::consts::ARCH {
+        "x86_64" => {
+            if windows {
+                "AMD64"
+            } else {
+                "x86_64"
+            }
+        }
+        "x86" => "x86",
+        "aarch64" => {
+            if windows {
+                "ARM64"
+            } else {
+                "aarch64"
+            }
+        }
+        other => other,
+    };
+    format!("{system} {release} ({machine})")
+}
+
+/// Python `f"{platform.python_version()} at {sys.executable}"`, taken from the
+/// machine's Python when there is one.
+fn python_string() -> String {
+    let Some(exe) = which("python").or_else(|| which("python3")) else {
+        return String::new();
+    };
+    let Ok(output) = Program::new(&exe)
+        .arg("--version")
+        .stdin(Stdio::null())
+        .output()
+    else {
+        return String::new();
+    };
+    let blob = format!(
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let text = blob.trim();
+    let version = text.strip_prefix("Python ").unwrap_or(text).trim();
+    if version.is_empty() {
+        return String::new();
+    }
+    format!("{version} at {}", exe.to_string_lossy())
 }
 
 /// Port of `_fetch` (`tools.py:414`).
@@ -2500,26 +2751,30 @@ pub fn install_steamcmd(root: &str, force: bool) -> Result<PathBuf, String> {
 /// Port of `Status` (`tools.py:85`).
 #[derive(Clone, Debug, Default)]
 pub struct ToolStatus {
-    pub root: String,
     pub steamcmd: String,
-    pub steamcmd_ready: bool,
+    pub steamcmd_path: String,
     pub depotdownloader: String,
-    pub depotdownloader_version: String,
+    pub depotdownloader_path: String,
     pub dotnet: String,
-    pub dotnet_major: i64,
+    pub platform: String,
+    pub python: String,
     pub problems: Vec<String>,
+    pub checked: bool,
 }
 
 impl ToolStatus {
     pub fn to_dict(&self) -> Value {
         serde_json::json!({
-            "root": self.root,
             "steamcmd": self.steamcmd,
-            "steamcmd_ready": self.steamcmd_ready,
+            "steamcmd_path": self.steamcmd_path,
             "depotdownloader": self.depotdownloader,
-            "depotdownloader_version": self.depotdownloader_version,
+            "depotdownloader_path": self.depotdownloader_path,
             "dotnet": self.dotnet,
-            "dotnet_major": self.dotnet_major,
+            "platform": self.platform,
+            "python": self.python,
+            "ready_for_appinfo": self.steamcmd != "not installed",
+            "ready_for_depots": self.depotdownloader != "not installed",
+            "checked": self.checked,
             "problems": self.problems,
         })
     }
@@ -2527,48 +2782,80 @@ impl ToolStatus {
 
 /// Port of `status` (`tools.py:147`).
 pub fn status(root: &str, deep: bool) -> ToolStatus {
+    let mut problems: Vec<String> = Vec::new();
     let mut st = ToolStatus {
-        root: if root.is_empty() {
-            default_root().to_string_lossy().into_owned()
-        } else {
-            expand_user(root)
-        },
+        steamcmd: "not installed".to_string(),
+        depotdownloader: "not installed".to_string(),
+        platform: platform_string(),
+        python: python_string(),
+        checked: deep,
         ..ToolStatus::default()
     };
-    let binary = steamcmd_dir(root).join(steamcmd_binary());
-    if binary.is_file() {
-        st.steamcmd = binary.to_string_lossy().into_owned();
-        st.steamcmd_ready = if deep { steamcmd_ready(root) } else { true };
-    } else {
-        st.problems.push(format!(
-            "steamcmd is not installed ({}); run `zaku tools install`",
-            binary.display()
-        ));
+    match steamcmd_locate() {
+        Ok(exe) => {
+            st.steamcmd_path = exe.to_string_lossy().into_owned();
+            if steamcmd_ready(root) {
+                st.steamcmd = "ready".to_string();
+            } else if deep {
+                let argv = vec![
+                    st.steamcmd_path.clone(),
+                    "-i".to_string(),
+                    "+quit".to_string(),
+                ];
+                match run_quiet(&argv, 600) {
+                    Ok((0, _)) => st.steamcmd = "ready".to_string(),
+                    Ok((code, out)) => {
+                        st.steamcmd = format!("present but exits {code}");
+                        let last = out.trim().lines().last().unwrap_or("(none)");
+                        problems.push(format!(
+                            "steamcmd is at {} but exits {code}. On Linux the usual cause is a missing 32-bit loader: apt install libc6-i386. Last line: {last}",
+                            st.steamcmd_path
+                        ));
+                    }
+                    Err(err) => {
+                        st.steamcmd = "present but exits 1".to_string();
+                        problems.push(format!(
+                            "steamcmd is at {} but exits 1. On Linux the usual cause is a missing 32-bit loader: apt install libc6-i386. Last line: {err}",
+                            st.steamcmd_path
+                        ));
+                    }
+                }
+            } else {
+                st.steamcmd = "present, not yet self-installed".to_string();
+                problems.push(format!(
+                    "steamcmd is unpacked at {} but has not finished its own first-run install. `zaku tools install` completes it, or `zaku tools status --deep` to watch it happen.",
+                    st.steamcmd_path
+                ));
+            }
+        }
+        Err(message) => problems.push(message),
     }
     match locate_any("") {
         Ok(prefix) => {
-            st.depotdownloader = prefix.join(" ");
-            st.depotdownloader_version = installed_version(Some(prefix));
+            st.depotdownloader_path = prefix.join(" ");
+            st.depotdownloader = installed_version(Some(prefix));
         }
-        Err(_) => st.problems.push(format!(
-            "DepotDownloader is not installed; `zaku tools install` puts it in {}",
-            default_tools_dir().display()
-        )),
+        Err(message) => problems.push(
+            message
+                .strip_prefix("DepotDownloaderMissing: ")
+                .unwrap_or(&message)
+                .to_string(),
+        ),
     }
-    if let Some(dotnet) = which("dotnet") {
-        st.dotnet = dotnet.to_string_lossy().into_owned();
-        st.dotnet_major = dotnet_major();
-        if st.dotnet_major < REQUIRED_DOTNET {
-            st.problems.push(format!(
-                "DepotDownloaderMod targets .NET {REQUIRED_DOTNET}, but dotnet {}.x is installed",
-                st.dotnet_major
-            ));
-        }
+    let major = dotnet_major();
+    st.dotnet = if major > 0 {
+        format!("runtime {major} installed")
     } else {
-        st.problems.push(format!(
-            "dotnet is not on PATH; DepotDownloaderMod needs the .NET {REQUIRED_DOTNET} runtime"
+        "not installed (only needed by a framework-dependent build)".to_string()
+    };
+    if major > 0 && major < REQUIRED_DOTNET {
+        problems.push(format!(
+            "DepotDownloaderMod needs .NET {REQUIRED_DOTNET} and this machine has {major}. It will not start until the runtime is updated -- dot.net/download"
         ));
+        st.dotnet
+            .push_str(&format!(", but DepotDownloaderMod needs {REQUIRED_DOTNET}"));
     }
+    st.problems = problems;
     st
 }
 

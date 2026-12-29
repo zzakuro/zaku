@@ -38,6 +38,11 @@ mod steamcmd;
 mod upload;
 mod verify_depot;
 
+/// Wire the Steam store transport once, before any command runs.
+pub fn install_transport() {
+    steamapi::install_transport();
+}
+
 pub fn dispatch(command: &str, matches: &ArgMatches) -> Option<ExitCode> {
     match command {
         "describe" | "luatools" => Some(luatools::run(command, matches)),

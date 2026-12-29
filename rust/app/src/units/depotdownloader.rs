@@ -223,11 +223,26 @@ fn run_tools(matches: &ArgMatches) -> ExitCode {
         rule(quiet, "checking");
         depotdownloader_rs::port::status("", false)
     };
-    let platform = if cfg!(windows) { "windows" } else { "linux" };
-    note(quiet, &format!("platform   {platform}"));
-    note(quiet, "python     ");
-    note(quiet, &format!("steamcmd   {}", st.steamcmd));
-    note(quiet, &format!("depotdl    {}", st.depotdownloader));
+    note(quiet, &format!("platform   {}", st.platform));
+    note(quiet, &format!("python     {}", st.python));
+    let steamcmd_suffix = if st.steamcmd_path.is_empty() {
+        String::new()
+    } else {
+        format!("  ({})", st.steamcmd_path)
+    };
+    note(
+        quiet,
+        &format!("steamcmd   {}{steamcmd_suffix}", st.steamcmd),
+    );
+    let depotdl_suffix = if st.depotdownloader_path.is_empty() {
+        String::new()
+    } else {
+        format!("  ({})", st.depotdownloader_path)
+    };
+    note(
+        quiet,
+        &format!("depotdl    {}{depotdl_suffix}", st.depotdownloader),
+    );
     note(quiet, &format!("dotnet     {}", st.dotnet));
     for problem in &st.problems {
         warn(problem);
@@ -429,10 +444,10 @@ fn guard_root(root: &str, allow: bool) -> Option<ExitCode> {
     if allow {
         return None;
     }
-    let (dest, library) = crate::web::state::guard_destination(Path::new(root), "download")?;
+    let (_, library) = crate::web::state::guard_destination(Path::new(root), "download")?;
     error(&format!(
         "{} is inside the Steam library at {}. This tool writes downloads, not installs, and putting one there makes Steam's view of the library and the disk disagree. Point --out somewhere else -- a plain empty directory is fine. If you know the existing library is not managed by Steam and you want the game beside it anyway, pass --allow-in-steam-library; nothing is written inside steamapps/ either way.",
-        norm_path(dest),
+        norm_path(root),
         norm_path(&library.to_string_lossy())
     ));
     Some(ExitCode::from(1))

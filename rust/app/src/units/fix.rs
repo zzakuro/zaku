@@ -467,6 +467,15 @@ pub fn run(_command: &str, matches: &ArgMatches) -> ExitCode {
             }
         }
     } else {
+        for item in &outcomes {
+            if let Some(attrs) = marker_attrs(item, "Outcome")
+                && let Some(lines) = attrs.get("log").and_then(Value::as_array)
+            {
+                for line in lines.iter().filter_map(Value::as_str) {
+                    note(false, line);
+                }
+            }
+        }
         note(false, "");
         for item in &outcomes {
             let Some(attrs) = marker_attrs(item, "Outcome") else {

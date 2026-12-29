@@ -434,8 +434,35 @@ impl Hubcap {
         Ok(Some(package))
     }
 
-    pub fn quota(&self) -> &'static str {
-        ""
+    /// Port of `Hubcap.quota` (`provider.py:517`): today's allowance, or `""`.
+    pub fn quota(&self) -> String {
+        if self.key.is_empty() {
+            return String::new();
+        }
+        let url = format!("{HUBCAP_BASE}/user/stats");
+        let Ok((status, body)) = request(&url, &self.headers(), 30, None) else {
+            return String::new();
+        };
+        if status != 200 || looks_like_html(&body) {
+            return String::new();
+        }
+        let Ok(data) = serde_json::from_slice::<serde_json::Value>(&body) else {
+            return String::new();
+        };
+        let Some(obj) = data.as_object() else {
+            return String::new();
+        };
+        let used = obj.get("daily_usage");
+        let limit = obj.get("daily_limit");
+        if used.is_none() && limit.is_none() {
+            return String::new();
+        }
+        let show = |value: Option<&serde_json::Value>| match value {
+            Some(serde_json::Value::Number(number)) => number.to_string(),
+            Some(serde_json::Value::String(text)) => text.clone(),
+            _ => "?".to_string(),
+        };
+        format!("hubcap daily: {}/{}", show(used), show(limit))
     }
 }
 

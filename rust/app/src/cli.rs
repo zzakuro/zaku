@@ -89,6 +89,12 @@ pub fn command() -> Command {
                 .arg(Arg::new("help").long("help").action(ArgAction::Count))
                 .arg(Arg::new("json").long("json").action(ArgAction::Count))
                 .arg(Arg::new("quiet").long("quiet").action(ArgAction::Count))
+                .arg(
+                    Arg::new("max-running")
+                        .long("max-running")
+                        .num_args(1)
+                        .action(ArgAction::Append),
+                )
                 .arg(rest()),
         )
         .subcommand(
@@ -224,6 +230,12 @@ pub fn command() -> Command {
                 .disable_help_flag(true)
                 .arg(Arg::new("help").long("help").action(ArgAction::Count))
                 .arg(Arg::new("hosts").long("hosts").action(ArgAction::Count))
+                .arg(
+                    Arg::new("max-running")
+                        .long("max-running")
+                        .num_args(1)
+                        .action(ArgAction::Append),
+                )
                 .arg(rest()),
         )
         .subcommand(

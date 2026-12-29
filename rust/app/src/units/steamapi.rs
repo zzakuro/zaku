@@ -62,6 +62,14 @@ fn store_fetch(url: &str, timeout: i64) -> Option<String> {
     Some(String::from_utf8_lossy(&bytes).into_owned())
 }
 
+/// Install the store transport and log sink for every command that looks a name
+/// up (search, info, fix, autopatch).
+pub(crate) fn install_transport() {
+    let _ = LOG_LINES.get_or_init(|| Mutex::new(Vec::new()));
+    steamapi_rs::port::set_logger(collect);
+    steamapi_rs::port::set_fetcher(store_fetch);
+}
+
 fn flush_log(quiet: bool) {
     if let Some(lines) = LOG_LINES.get()
         && let Ok(mut guard) = lines.lock()
@@ -151,6 +159,33 @@ pub fn run(_command: &str, matches: &ArgMatches) -> ExitCode {
                     }
                 }
             }
+            "--max-running" => {
+                let Some(value) = iter.next() else {
+                    return arg_error("search", "argument --max-running: expected one argument");
+                };
+                let raw = value.to_string_lossy();
+                if raw.trim().parse::<i64>().is_err() {
+                    return arg_error(
+                        "search",
+                        &format!(
+                            "argument --max-running: invalid int value: '{}'",
+                            raw.trim()
+                        ),
+                    );
+                }
+            }
+            other if other.starts_with("--max-running=") => {
+                let raw = &other["--max-running=".len()..];
+                if raw.trim().parse::<i64>().is_err() {
+                    return arg_error(
+                        "search",
+                        &format!(
+                            "argument --max-running: invalid int value: '{}'",
+                            raw.trim()
+                        ),
+                    );
+                }
+            }
             other if other.starts_with('-') => {
                 return arg_error("search", &format!("unrecognized arguments: {other}"));
             }
@@ -167,9 +202,7 @@ pub fn run(_command: &str, matches: &ArgMatches) -> ExitCode {
         return arg_error("search", "the following arguments are required: query");
     }
 
-    let _ = LOG_LINES.get_or_init(|| Mutex::new(Vec::new()));
-    steamapi_rs::port::set_logger(collect);
-    steamapi_rs::port::set_fetcher(store_fetch);
+    install_transport();
 
     let results = match steamapi_rs::port::search(query.clone(), limit) {
         Ok(rows) => rows,

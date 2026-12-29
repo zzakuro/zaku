@@ -171,9 +171,8 @@ pub fn run(_command: &str, matches: &ArgMatches) -> ExitCode {
         expand_user(&out)
     };
     let root = PathBuf::from(&root_raw);
-    if let Some((dest, library)) = crate::web::state::guard_destination(root.as_path(), "download")
-    {
-        let dest_text = super::common::norm_path(dest);
+    if let Some((_, library)) = crate::web::state::guard_destination(root.as_path(), "download") {
+        let dest_text = super::common::norm_path(&root_raw);
         let lib_text = super::common::norm_path(&library.to_string_lossy());
         error(&format!(
             "{dest_text} is inside the Steam library at {lib_text}. This tool writes downloads, not installs, and putting one there makes Steam's view of the library and the disk disagree. Point --out somewhere else -- a plain empty directory is fine. If you know the existing library is not managed by Steam and you want the game beside it anyway, pass --allow-in-steam-library; nothing is written inside steamapps/ either way."

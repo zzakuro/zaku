@@ -486,6 +486,7 @@ fn main() -> ExitCode {
         return tui::main(&args[1..]);
     }
     if !mode_old {
+        units::install_transport();
         let cli_args: Vec<OsString> = std::iter::once("zaku".to_string())
             .chain(args.iter().cloned())
             .map(OsString::from)

@@ -71,11 +71,16 @@ pub fn get(spec: Option<String>) -> Result<ProviderInstance, String> {
     Ok(ProviderInstance::Local)
 }
 
-/// Port of `list_providers` (`provider.py:697`).
-///
-/// The Hubcap quota string comes from a network probe; a port may not make non-loopback network
-/// requests during checks, so the offline result (no quota text) is returned.
+/// Port of `list_providers` (`provider.py:697`). The Hubcap quota string asks
+/// the service for today's allowance when a key is configured; a failure is
+/// silently empty, as in the original.
 pub fn list_providers() -> Result<Vec<Value>, String> {
+    let hubcap = hubcap_key();
+    let quota = if hubcap.is_empty() {
+        String::new()
+    } else {
+        crate::fetch::Hubcap::new(&hubcap).quota()
+    };
     Ok(vec![
         json!({
             "name": "ryuu",
@@ -84,8 +89,8 @@ pub fn list_providers() -> Result<Vec<Value>, String> {
         }),
         json!({
             "name": "hubcap",
-            "configured": !hubcap_key().is_empty(),
-            "quota": ""
+            "configured": !hubcap.is_empty(),
+            "quota": quota
         }),
         json!({
             "name": "local",

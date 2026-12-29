@@ -30,13 +30,44 @@ fn probe(matches: &ArgMatches) -> ExitCode {
     let mut want_json = false;
     let mut quiet = false;
 
-    let iter = matches.get_many::<OsString>("args").into_iter().flatten();
-    for arg in iter {
+    let mut iter = matches
+        .get_many::<OsString>("args")
+        .into_iter()
+        .flatten()
+        .peekable();
+    while let Some(arg) = iter.next() {
         let text = arg.to_string_lossy();
         match text.as_ref() {
             "--json" => want_json = true,
             "--quiet" => quiet = true,
             "-h" | "--help" => return help_for("probe"),
+            "--max-running" => {
+                let Some(value) = iter.next() else {
+                    return arg_error("probe", "argument --max-running: expected one argument");
+                };
+                let raw = value.to_string_lossy();
+                if raw.trim().parse::<i64>().is_err() {
+                    return arg_error(
+                        "probe",
+                        &format!(
+                            "argument --max-running: invalid int value: '{}'",
+                            raw.trim()
+                        ),
+                    );
+                }
+            }
+            other if other.starts_with("--max-running=") => {
+                let raw = &other["--max-running=".len()..];
+                if raw.trim().parse::<i64>().is_err() {
+                    return arg_error(
+                        "probe",
+                        &format!(
+                            "argument --max-running: invalid int value: '{}'",
+                            raw.trim()
+                        ),
+                    );
+                }
+            }
             other if other.starts_with('-') => {
                 return arg_error("probe", &format!("unrecognized arguments: {other}"));
             }

@@ -1470,9 +1470,9 @@ fn lua_fixes(
         }
     }
     if found.is_empty() {
-        ExitCode::from(1)
-    } else {
         ExitCode::SUCCESS
+    } else {
+        ExitCode::from(1)
     }
 }
 
