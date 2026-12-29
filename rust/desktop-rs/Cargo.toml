@@ -1,0 +1,17 @@
+[package]
+name = "zaku-desktop"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Tauri desktop shell around the zaku web UI"
+
+[[bin]]
+name = "zaku-desktop"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+zaku = { path = "../app" }

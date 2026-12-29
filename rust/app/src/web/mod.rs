@@ -114,6 +114,32 @@ pub fn main(args: &[OsString]) -> ExitCode {
     }
 }
 
+/// Serves the web UI on a listener the caller already bound, for the desktop app.
+pub fn serve_listener(
+    listener: std::net::TcpListener,
+    token: String,
+    out: Option<String>,
+    max_running: u32,
+) -> std::io::Result<()> {
+    let max_running = if max_running == 0 {
+        Server::default_max_running()
+    } else {
+        max_running
+    };
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()?;
+    runtime.block_on(async move {
+        listener.set_nonblocking(true)?;
+        let listener = tokio::net::TcpListener::from_std(listener)?;
+        let server = Arc::new(Server::new(token, out, max_running));
+        let app = Router::new()
+            .fallback(http::handle)
+            .with_state(server);
+        axum::serve(listener, app).await
+    })
+}
+
 async fn serve(options: Options) -> std::io::Result<()> {
     let max_running = if options.max_running == 0 {
         Server::default_max_running()
