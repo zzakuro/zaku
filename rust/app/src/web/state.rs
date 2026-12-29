@@ -15,7 +15,7 @@ use super::data::{
     CREDENTIAL_NAMES, CREDENTIALS, EXIT_NEEDS_ATTENTION, fix_sources_json, kinds_json, now_rfc3339,
     py_repr, upload_hosts,
 };
-use super::jobs::{self, Manager as JobManager};
+use super::jobs::{self, Job, Manager as JobManager};
 
 pub fn home_dir() -> PathBuf {
     if cfg!(windows) {
@@ -230,6 +230,18 @@ impl Server {
         target: &str,
         options: &Value,
     ) -> Result<Value, (u16, String)> {
+        let job = self.start_job_handle(kind, target, options)?;
+        Ok(job.to_dict())
+    }
+
+    /// Same as `start_job`, but hands back the job itself so a terminal front
+    /// end can follow its reading.
+    pub fn start_job_handle(
+        &self,
+        kind: &str,
+        target: &str,
+        options: &Value,
+    ) -> Result<std::sync::Arc<Job>, (u16, String)> {
         if !jobs::KINDS.contains(&kind) {
             return Err((
                 400,
@@ -266,7 +278,7 @@ impl Server {
         let (name, appid) = jobs::job_identity(kind, target, &options).map_err(|msg| (400, msg))?;
         let title = format!("{kind} {name}");
         let job = self.jobs.submit(title, kind.to_string(), argv, appid);
-        Ok(job.to_dict())
+        Ok(job)
     }
 
     fn session_attr(marker: &Value, key: &str) -> String {

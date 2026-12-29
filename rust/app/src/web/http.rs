@@ -306,7 +306,7 @@ fn static_response(name: &str, is_head: bool) -> Response<Body> {
     )
 }
 
-fn fixes_route(srv: &Arc<Server>, query: &str, is_head: bool) -> Response<Body> {
+fn fixes_route(_srv: &Arc<Server>, query: &str, is_head: bool) -> Response<Body> {
     let game = query_first(query, "game").unwrap_or_default();
     let game = game.trim().to_string();
     let source = {
@@ -334,10 +334,14 @@ fn fixes_route(srv: &Arc<Server>, query: &str, is_head: bool) -> Response<Body> 
             is_head,
         );
     }
+    let answer = fixes_lookup(&game, &source);
+    json_response(200, &answer, is_head)
+}
+
+pub(crate) fn fixes_lookup(game: &str, source: &str) -> serde_json::Value {
     // The browse route runs `zaku fixes <game> --<source> --json --dry-run`
     // through the same front door the CLI uses, capturing its two streams.
-    let _ = srv;
-    let mut argv: Vec<String> = vec!["fixes".to_string(), game.clone(), "--json".to_string()];
+    let mut argv: Vec<String> = vec!["fixes".to_string(), game.to_string(), "--json".to_string()];
     let option = FIX_SOURCES
         .iter()
         .find(|(id, _, _)| *id == source)
@@ -365,17 +369,13 @@ fn fixes_route(srv: &Arc<Server>, query: &str, is_head: bool) -> Response<Body> 
         } else {
             format!("`zaku fixes` exited {code}")
         };
-        return json_response(
-            200,
-            &serde_json::json!({"ok": false, "source": source, "error": message}),
-            is_head,
-        );
+        return serde_json::json!({"ok": false, "source": source, "error": message});
     }
     let label = FIX_SOURCES
         .iter()
         .find(|(id, _, _)| *id == source)
         .map(|(_, label, _)| (*label).to_string())
-        .unwrap_or_else(|| source.clone());
+        .unwrap_or_else(|| source.to_string());
     let rows = fix_rows(&label, &payload);
     let usable = rows
         .iter()
@@ -389,14 +389,17 @@ fn fixes_route(srv: &Arc<Server>, query: &str, is_head: bool) -> Response<Body> 
     let count = rows.len();
     let mut answer = serde_json::Map::new();
     answer.insert("ok".into(), serde_json::Value::Bool(true));
-    answer.insert("source".into(), serde_json::Value::String(source));
+    answer.insert(
+        "source".into(),
+        serde_json::Value::String(source.to_string()),
+    );
     answer.insert("label".into(), serde_json::Value::String(label));
     answer.insert("game".into(), or_empty(payload.get("game")));
     answer.insert("appid".into(), or_empty(payload.get("appid")));
     answer.insert("count".into(), serde_json::json!(count));
     answer.insert("usable".into(), serde_json::json!(usable));
     answer.insert("fixes".into(), serde_json::Value::Array(rows));
-    json_response(200, &serde_json::Value::Object(answer), is_head)
+    serde_json::Value::Object(answer)
 }
 
 fn truthy(value: Option<&serde_json::Value>) -> bool {
@@ -630,12 +633,17 @@ fn ryuu_request_route(body: &serde_json::Value) -> Response<Body> {
             false,
         );
     }
+    let payload = ryuu_request_answer(&game, &kind, &branch);
+    json_response(200, &payload, false)
+}
+
+pub(crate) fn ryuu_request_answer(game: &str, kind: &str, branch: &str) -> serde_json::Value {
     let mut argv: Vec<String> = vec![
         "fixes".to_string(),
-        game.clone(),
+        game.to_string(),
         "--ryuu".to_string(),
         "--ryuu-request".to_string(),
-        kind.clone(),
+        kind.to_string(),
         "--json".to_string(),
     ];
     if !branch.trim().is_empty() {
@@ -657,13 +665,9 @@ fn ryuu_request_route(body: &serde_json::Value) -> Response<Body> {
         } else {
             format!("`zaku fixes` exited {code}")
         };
-        return json_response(
-            200,
-            &serde_json::json!({"ok": false, "request": kind, "error": message}),
-            false,
-        );
+        return serde_json::json!({"ok": false, "request": kind, "error": message});
     }
-    json_response(200, &payload, false)
+    payload
 }
 
 fn http_get(
@@ -709,7 +713,7 @@ fn looks_like_html(body: &[u8]) -> bool {
     head.starts_with(b"<!doctype") || head.starts_with(b"<html")
 }
 
-fn test_credential(srv: &Server, service: &str) -> serde_json::Value {
+pub(crate) fn test_credential(srv: &Server, service: &str) -> serde_json::Value {
     let (ok, detail) = match service {
         "lua" => {
             let token = srv.lua_token();

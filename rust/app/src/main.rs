@@ -1,6 +1,7 @@
 mod cli;
 mod engine;
 mod help_text;
+mod tui;
 mod units;
 mod web;
 
@@ -9,7 +10,6 @@ use std::io::Write;
 use std::process::ExitCode;
 
 const LINE_END: &str = if cfg!(windows) { "\r\n" } else { "\n" };
-const TUI_GONE: &str = "the terminal UI was removed; use `zaku web` for the browser UI";
 const FALLBACK_LOG: &str = "RUST_ANYTHING_FALLBACK_LOG";
 const COMMANDS: [&str; 35] = [
     "info",
@@ -482,14 +482,8 @@ fn main() -> ExitCode {
         let web_args: Vec<OsString> = args[1..].iter().map(OsString::from).collect();
         return web::main(&web_args);
     }
-    // The terminal UI is not ported: `tui` is a refusal stub that keeps the
-    // recorded `--help` text (handled above) and exits 2 for every run.
-    if !mode_old && args.first().is_some_and(|arg| arg == "tui") {
-        let mut err = std::io::stderr().lock();
-        let _ = err.write_all(TUI_GONE.as_bytes());
-        let _ = err.write_all(LINE_END.as_bytes());
-        let _ = err.flush();
-        return ExitCode::from(2);
+    if !mode_old && command == "tui" {
+        return tui::main(&args[1..]);
     }
     if !mode_old {
         let cli_args: Vec<OsString> = std::iter::once("zaku".to_string())

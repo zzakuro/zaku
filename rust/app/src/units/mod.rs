@@ -9,7 +9,10 @@ mod archive;
 mod auth;
 mod autopatch;
 mod batch;
-pub use common::{expand_user, home_dir, join_path, norm_path};
+pub use common::{
+    argument_error, banner, err_line, expand_user, home_dir, join_path, norm_path, out_line,
+    out_text,
+};
 pub use config::config_file;
 mod common;
 mod config;
