@@ -1061,6 +1061,7 @@ pub fn single(
     for attempt in 0..ATTEMPTS {
         let tls = ureq::tls::TlsConfig::builder()
             .provider(ureq::tls::TlsProvider::NativeTls)
+            .root_certs(ureq::tls::RootCerts::PlatformVerifier)
             .build();
         let config = ureq::Agent::config_builder()
             .timeout_global(Some(Duration::from_secs(TIMEOUT)))

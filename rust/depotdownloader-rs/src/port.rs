@@ -2138,6 +2138,7 @@ fn tail(output: &str, lines: usize) -> String {
 fn github_asset(api: &str) -> Result<(String, String, String), String> {
     let tls = ureq::tls::TlsConfig::builder()
         .provider(ureq::tls::TlsProvider::NativeTls)
+        .root_certs(ureq::tls::RootCerts::PlatformVerifier)
         .build();
     let config = ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(60)))
@@ -2197,6 +2198,7 @@ fn github_asset(api: &str) -> Result<(String, String, String), String> {
 fn fetch_to(url: &str, dest: &Path) -> Result<(), String> {
     let tls = ureq::tls::TlsConfig::builder()
         .provider(ureq::tls::TlsProvider::NativeTls)
+        .root_certs(ureq::tls::RootCerts::PlatformVerifier)
         .build();
     let config = ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(300)))

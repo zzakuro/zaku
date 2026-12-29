@@ -677,6 +677,7 @@ fn http_get(
 ) -> Result<(i64, Vec<u8>), String> {
     let tls = ureq::tls::TlsConfig::builder()
         .provider(ureq::tls::TlsProvider::NativeTls)
+        .root_certs(ureq::tls::RootCerts::PlatformVerifier)
         .build();
     let mut config = ureq::Agent::config_builder()
         .http_status_as_error(false)

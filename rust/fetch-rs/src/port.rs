@@ -814,6 +814,7 @@ fn http_get_bytes(url: &str, timeout_secs: u64, retry_after: bool) -> Option<Vec
     use std::time::Duration;
     let tls = ureq::tls::TlsConfig::builder()
         .provider(ureq::tls::TlsProvider::NativeTls)
+        .root_certs(ureq::tls::RootCerts::PlatformVerifier)
         .build();
     let config = ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(timeout_secs.max(1))))
@@ -1271,7 +1272,12 @@ pub fn package_to_dict(package: &PackageInfo) -> Value {
     let manifests: Map<String, Value> = package
         .manifests
         .iter()
-        .map(|(d, p)| (d.to_string(), Value::String(p.to_string_lossy().into_owned())))
+        .map(|(d, p)| {
+            (
+                d.to_string(),
+                Value::String(p.to_string_lossy().into_owned()),
+            )
+        })
         .collect();
     let depot_manifests: Map<String, Value> = package
         .depot_manifests
@@ -1532,6 +1538,7 @@ fn store_get_text(url: &str) -> Option<String> {
     use std::time::Duration;
     let tls = ureq::tls::TlsConfig::builder()
         .provider(ureq::tls::TlsProvider::NativeTls)
+        .root_certs(ureq::tls::RootCerts::PlatformVerifier)
         .build();
     let config = ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(20)))

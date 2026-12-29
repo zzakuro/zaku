@@ -254,6 +254,7 @@ fn native_http_open(request: &HttpRequest) -> HttpResult {
     };
     if timeout <= 0.0 { return raised("ValueError: timeout value out of range".into(), false, Value::Null); }
     let tls = ureq::tls::TlsConfig::builder().provider(ureq::tls::TlsProvider::NativeTls).build();
+    .root_certs(ureq::tls::RootCerts::PlatformVerifier)
     let config = ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs_f64(timeout))).http_status_as_error(false).max_redirects(0).tls_config(tls).build();
     let agent: ureq::Agent = config.into();
     let mut builder = ureq::http::Request::builder().method(method.as_str()).uri(url.as_str());

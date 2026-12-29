@@ -254,6 +254,7 @@ fn flatten_map(data: &Value) -> BTreeMap<i64, String> {
 fn ureq_fetch(url: &str, timeout: u64) -> Result<(u16, Vec<u8>), String> {
     let tls = ureq::tls::TlsConfig::builder()
         .provider(ureq::tls::TlsProvider::NativeTls)
+        .root_certs(ureq::tls::RootCerts::PlatformVerifier)
         .build();
     let config = ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(timeout.max(1))))

@@ -1036,6 +1036,7 @@ impl Transport for UreqTransport {
             }
             let tls = ureq::tls::TlsConfig::builder()
                 .provider(ureq::tls::TlsProvider::NativeTls)
+                .root_certs(ureq::tls::RootCerts::PlatformVerifier)
                 .build();
             let config = ureq::Agent::config_builder()
                 .timeout_global(Some(Duration::from_secs_f64(request.timeout.max(0.1))))

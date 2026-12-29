@@ -179,17 +179,30 @@ impl FetchHost for Host {
                 }
             }
         } else {
-            let instance = provider_rs::port::get(if spec.is_empty() {
+            let instance = match provider_rs::port::get(if spec.is_empty() {
                 None
             } else {
                 Some(spec.clone())
-            })?;
+            }) {
+                Ok(instance) => instance,
+                Err(message) => {
+                    crate::units::common::error(&format!("app {appid}: {message}"));
+                    return Err(message);
+                }
+            };
             let label = match &instance {
                 provider_rs::port::ProviderInstance::Ryuu { .. } => "ryuu",
                 provider_rs::port::ProviderInstance::Hubcap { .. } => "hubcap",
                 provider_rs::port::ProviderInstance::Local => "local",
             };
-            match provider_rs::fetch::fetch(&spec, appid, &options.branch, None)? {
+            let fetched = match provider_rs::fetch::fetch(&spec, appid, &options.branch, None) {
+                Ok(fetched) => fetched,
+                Err(message) => {
+                    crate::units::common::error(&format!("app {appid}: {message}"));
+                    return Err(message);
+                }
+            };
+            match fetched {
                 Some(package) => package,
                 None => {
                     if label == "local" {

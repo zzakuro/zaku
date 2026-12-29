@@ -133,6 +133,7 @@ pub fn fetch_text_blocking_with_timeout(
 fn cm_websocket_endpoints(timeout: Duration) -> Result<Vec<String>, String> {
     let tls = ureq::tls::TlsConfig::builder()
         .provider(ureq::tls::TlsProvider::NativeTls)
+        .root_certs(ureq::tls::RootCerts::PlatformVerifier)
         .build();
     let config = ureq::Agent::config_builder()
         .timeout_global(Some(timeout))

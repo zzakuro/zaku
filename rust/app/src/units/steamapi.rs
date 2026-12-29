@@ -26,6 +26,7 @@ fn collect(level: &str, message: &str) {
 fn store_fetch(url: &str, timeout: i64) -> Option<String> {
     let tls = ureq::tls::TlsConfig::builder()
         .provider(ureq::tls::TlsProvider::NativeTls)
+        .root_certs(ureq::tls::RootCerts::PlatformVerifier)
         .build();
     let config = ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(timeout.max(1) as u64)))
