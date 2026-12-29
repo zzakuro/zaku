@@ -827,6 +827,16 @@ fn parse_manifest_files(value: Option<&Value>) -> Result<Vec<(i64, String)>, &'s
                         out.push((int_of(key), sidecar));
                     }
                 }
+            } else {
+                // A plain `{depot: path}` object, as `download_depot` and
+                // `download` build it.
+                for (key, val) in o {
+                    if let Ok(id) = key.trim().parse::<i64>()
+                        && let Some(sidecar) = manifest_sidecar(val)
+                    {
+                        out.push((id, sidecar));
+                    }
+                }
             }
             Ok(out)
         }
@@ -1453,16 +1463,16 @@ pub fn probe_version(exe: Option<Vec<String>>) -> VersionInfo {
         break;
     }
     let flags = probe_flags(&prefix);
-    let mut value = serde_json::Map::new();
-    value.insert("raw".into(), Value::String(raw));
-    value.insert("fork".into(), Value::Bool(fork));
-    value.insert("known".into(), Value::Bool(known));
-    value.insert("via".into(), Value::String(via));
-    value.insert(
-        "flags".into(),
-        Value::Array(flags.into_iter().map(Value::String).collect()),
-    );
-    parse_version(Some(&Value::Object(value)))
+    let attrs = serde_json::json!({
+        "raw": raw,
+        "fork": fork,
+        "known": known,
+        "via": via,
+        "flags": flags,
+    });
+    parse_version(Some(
+        &serde_json::json!({"$object": "Version", "attrs": attrs}),
+    ))
 }
 
 /// Port of `dotnet_major` (`depotdownloader.py:751`).
@@ -1872,10 +1882,14 @@ fn split_plan(built: &Value) -> (Vec<Value>, Vec<String>) {
 
 fn version_value(version: &VersionInfo) -> Value {
     serde_json::json!({
-        "raw": version.raw,
-        "fork": version.fork,
-        "known": version.known,
-        "flags": version.flags,
+        "$object": "Version",
+        "attrs": {
+            "raw": version.raw,
+            "fork": version.fork,
+            "known": version.known,
+            "flags": version.flags,
+            "thread_flag": version.thread_flag,
+        }
     })
 }
 

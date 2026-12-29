@@ -292,7 +292,18 @@ fn own_executable(path: &str, target: &str) -> bool {
     let root = parts.len() == 1;
     let first = parts.first().copied().unwrap_or("");
     if target == "windows" {
-        return root && (first.ends_with(".exe") || first.ends_with(".dll"));
+        // A Windows executable counts anywhere outside a macOS bundle: many
+        // games keep it in a subfolder (Ren'Py's `Game-1.2/Game.exe`, Unreal's
+        // `Binaries/Win64/...`). A `.dll` alone counts only at the root, because
+        // Unity's Linux and macOS depots carry `.dll` files under Managed/ or
+        // inside `.app/`.
+        let in_bundle = parts
+            .iter()
+            .any(|part| part.ends_with(".app") || part.ends_with(".bundle"));
+        if !in_bundle && lowered.ends_with(".exe") {
+            return true;
+        }
+        return root && first.ends_with(".dll");
     }
     if target == "linux" {
         return root
@@ -503,5 +514,44 @@ mod tests {
             got,
             json!({"$tuple": [true, "manifest carries .so and no windows executable; not windows"]})
         );
+    }
+
+    #[test]
+    fn listing_keeps_a_subfolder_windows_exe_beside_a_mac_bundle() {
+        // Class of '09: one depot carrying the macOS .app bundle and the
+        // Windows build in a Ren'Py folder one level down.
+        let got = platform_from_listing(
+            vec![
+                "Class_Of_09-1.2/Class_Of_09.app/Contents/MacOS/Class Of 09".to_string(),
+                "Class_Of_09-1.2/Class_Of_09.exe".to_string(),
+            ],
+            "windows".to_string(),
+        )
+        .unwrap();
+        assert_eq!(
+            got,
+            json!({"$tuple": [false, "manifest carries *.app/ but also Class_Of_09-1.2/Class_Of_09.exe, which is windows's; kept"]})
+        );
+
+        // A Unity Linux depot (Managed/*.dll, .so) and a macOS depot (.dll only
+        // inside the bundle) stay foreign for Windows.
+        let linux = platform_from_listing(
+            vec![
+                "Game/Game_Data/Managed/Assembly-CSharp.dll".to_string(),
+                "Game/Game_Data/x86_64/libc++.so".to_string(),
+            ],
+            "windows".to_string(),
+        )
+        .unwrap();
+        assert_eq!(linux["$tuple"][0], json!(true));
+        let mac = platform_from_listing(
+            vec![
+                "Game.app/Contents/MacOS/Game".to_string(),
+                "Game.app/Contents/Resources/Managed/Assembly-CSharp.dll".to_string(),
+            ],
+            "windows".to_string(),
+        )
+        .unwrap();
+        assert_eq!(mac["$tuple"][0], json!(true));
     }
 }
