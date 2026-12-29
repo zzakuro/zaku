@@ -382,9 +382,25 @@ fn format_commas_i64(value: i64) -> String {
     if negative { format!("-{out}") } else { out }
 }
 
+/// Starts a child with no console window on Windows, so a GUI run does not
+/// open a command prompt for every helper it starts.
+fn no_window(command: Program) -> Program {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let mut command = command;
+        command.creation_flags(0x0800_0000);
+        command
+    }
+    #[cfg(not(windows))]
+    {
+        command
+    }
+}
+
 fn run_archiver(argv: &[String], game: &Path) -> Result<(i32, Vec<u8>, Vec<u8>), String> {
     // SPAWNS: 7z.exe or Rar.exe, as the original does
-    let mut command = Program::new(&argv[0]);
+    let mut command = no_window(Program::new(&argv[0]));
     command.args(&argv[1..]).current_dir(game).stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut child = command.spawn().map_err(|e| format!("FileNotFoundError: {e}"))?;
     let out_pipe = child.stdout.take();

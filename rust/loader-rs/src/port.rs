@@ -107,9 +107,25 @@ fn source_file() -> PathBuf { PathBuf::from(repo_root()).join("loader").join("co
 
 enum RunFail { Io(std::io::Error), Timeout }
 
+/// Starts a child with no console window on Windows, so a GUI run does not
+/// open a command prompt for every helper it starts.
+fn no_window(command: Program) -> Program {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let mut command = command;
+        command.creation_flags(0x0800_0000);
+        command
+    }
+    #[cfg(not(windows))]
+    {
+        command
+    }
+}
+
 fn run_capture(argv: &[OsString], cwd: Option<&Path>, timeout: Duration) -> Result<(i32, Vec<u8>, Vec<u8>), RunFail> {
     // SPAWNS: vswhere and cmd.exe, as the original does
-    let mut command = Program::new(&argv[0]);
+    let mut command = no_window(Program::new(&argv[0]));
     command.args(&argv[1..]);
     if let Some(dir) = cwd { command.current_dir(dir); }
     command.stdout(Stdio::piped()).stderr(Stdio::piped());

@@ -505,7 +505,7 @@ fn run_cli(args: &[String]) -> (i32, String, String) {
         Err(err) => return (2, String::new(), err.to_string()),
     };
     // SPAWNS: runs this zaku binary again for a CLI job
-    match Command::new(exe).args(args).output() {
+    match crate::units::common::no_window(Command::new(exe)).args(args).output() {
         Ok(output) => (
             output.status.code().unwrap_or(2),
             String::from_utf8_lossy(&output.stdout).into_owned(),

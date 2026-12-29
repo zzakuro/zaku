@@ -801,7 +801,7 @@ fn auto_step(argv: &[String], what: &str, quiet: bool) -> i32 {
         Ok(path) => path,
         Err(_) => return 1,
     };
-    let status = std::process::Command::new(exe)
+    let status = super::common::no_window(std::process::Command::new(exe))
         .args(argv)
         .env("ZAKU_INTERNAL_BANNER_DONE", "1")
         .status();

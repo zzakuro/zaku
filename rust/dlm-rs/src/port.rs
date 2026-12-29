@@ -671,6 +671,22 @@ use std::path::{Path, PathBuf};
 use std::process::{Command as Program, Stdio}; // SPAWNS: aria2c and surge, as the original does
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+/// Starts a child with no console window on Windows, so a GUI run does not
+/// open a command prompt for every helper it starts.
+fn no_window(command: Program) -> Program {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let mut command = command;
+        command.creation_flags(0x0800_0000);
+        command
+    }
+    #[cfg(not(windows))]
+    {
+        command
+    }
+}
+
 /// Port of `ENGINES` / `DEFAULT_ENGINE`.
 pub const ENGINES: [&str; 3] = ["aria2", "surge", "builtin"];
 pub const DEFAULT_ENGINE: &str = "auto";
@@ -890,7 +906,7 @@ pub fn run_aria2(
         }
     };
     let started = Instant::now();
-    let (code, output) = match Program::new(&argv[0])
+    let (code, output) = match no_window(Program::new(&argv[0]))
         .args(&argv[1..])
         .stdin(Stdio::null())
         .output()
@@ -986,7 +1002,7 @@ pub fn run_surge(
             }
         };
         let started = Instant::now();
-        let (code, output) = match Program::new(&argv[0])
+        let (code, output) = match no_window(Program::new(&argv[0]))
             .args(&argv[1..])
             .stdin(Stdio::null())
             .output()

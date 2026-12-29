@@ -287,7 +287,7 @@ fn run_quiet_build(
     let dest_text = dest.to_string_lossy().to_string();
     let mut command = if name == "rar" {
         // SPAWNS: packs with WinRAR, as the original does
-        let mut c = Command::new(&exe);
+        let mut c = super::common::no_window(Command::new(&exe));
         c.arg("a")
             .arg("-r")
             .arg("-y")
@@ -297,7 +297,7 @@ fn run_quiet_build(
         c
     } else {
         // SPAWNS: packs with 7-Zip, as the original does
-        let mut c = Command::new(&exe);
+        let mut c = super::common::no_window(Command::new(&exe));
         c.arg("a").arg("-mx=5").arg("-y").arg(&dest_text).arg(".");
         c
     };

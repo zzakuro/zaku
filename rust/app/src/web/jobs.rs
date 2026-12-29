@@ -11,6 +11,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde_json::{Map, Value, json};
 
+use crate::units::common::no_window;
+
 const QUEUED: &str = "queued";
 const RUNNING: &str = "running";
 const DONE: &str = "done";
@@ -323,7 +325,7 @@ impl Job {
         }
         #[cfg(windows)]
         {
-            let _ = Command::new("taskkill")
+            let _ = no_window(Command::new("taskkill"))
                 .args(["/PID", &pid.to_string(), "/T", "/F"])
                 .stdout(Stdio::null())
                 .stderr(Stdio::null())
@@ -479,7 +481,7 @@ impl Manager {
             }
         };
         // SPAWNS: runs this zaku binary again for a CLI job
-        let mut command = Command::new(exe);
+        let mut command = no_window(Command::new(exe));
         command
             .args(&argv)
             .stdin(Stdio::null())

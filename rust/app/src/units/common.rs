@@ -10,6 +10,23 @@ use serde_json::Value;
 
 pub const LINE_END: &str = if cfg!(windows) { "\r\n" } else { "\n" };
 
+/// Prepares a child process to run with no console window on Windows. The
+/// desktop app has no console, so without this every helper it starts opens a
+/// command prompt.
+pub fn no_window(command: std::process::Command) -> std::process::Command {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let mut command = command;
+        command.creation_flags(0x0800_0000);
+        command
+    }
+    #[cfg(not(windows))]
+    {
+        command
+    }
+}
+
 pub fn err_line(text: &str) {
     let mut out = std::io::stderr().lock();
     let body = text.replace("\r\n", "\n").replace('\n', LINE_END);

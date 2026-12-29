@@ -14,6 +14,22 @@ use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
+/// Starts a child with no console window on Windows, so a GUI run does not
+/// open a command prompt for every helper it starts.
+fn no_window(command: Command) -> Command {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let mut command = command;
+        command.creation_flags(0x0800_0000);
+        command
+    }
+    #[cfg(not(windows))]
+    {
+        command
+    }
+}
+
 const CAPTURE_LIMIT: i64 = 4 << 20;
 pub const LOG_FILE: &str = "logs/steamcmd.log";
 pub const FIRST_RUN_TIMEOUT: u64 = 600;
@@ -454,7 +470,7 @@ fn spawn_process(request: &RunRequest) -> Result<ProcessResult, SteamCmdError> {
     let Some(argv0) = request.argv.first() else {
         return Err(SteamCmdError::Runtime("empty argv".to_string()));
     };
-    let mut command = Command::new(argv0); // SPAWNS: steamcmd.py:345 starts steamcmd
+    let mut command = no_window(Command::new(argv0)); // SPAWNS: steamcmd.py:345 starts steamcmd
     command.args(&request.argv[1..]);
     if !request.cwd.is_empty() {
         command.current_dir(&request.cwd);
@@ -986,7 +1002,7 @@ pub fn app_update(
     let Some(argv0) = argv.first() else {
         return Err(SteamCmdError::Runtime("empty argv".to_string()));
     };
-    let mut child = Command::new(argv0) // SPAWNS: steamcmd.py:604 starts steamcmd for app_update
+    let mut child = no_window(Command::new(argv0)) // SPAWNS: steamcmd.py:604 starts steamcmd for app_update
         .args(&argv[1..])
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

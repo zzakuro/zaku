@@ -1235,6 +1235,22 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+/// Starts a child with no console window on Windows, so a GUI run does not
+/// open a command prompt for every helper it starts.
+fn no_window(command: Program) -> Program {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let mut command = command;
+        command.creation_flags(0x0800_0000);
+        command
+    }
+    #[cfg(not(windows))]
+    {
+        command
+    }
+}
+
 const STUCK_TIMEOUT_SECS: u64 = 120;
 const CANCEL_POLL_MS: u64 = 250;
 const REQUIRED_DOTNET: i64 = 9;
@@ -1456,7 +1472,7 @@ pub fn probe_version(exe: Option<Vec<String>>) -> VersionInfo {
     for args in [["--version"], ["-version"]] {
         let mut argv = prefix.clone();
         argv.push(args[0].to_string());
-        let Ok(output) = Program::new(&argv[0])
+        let Ok(output) = no_window(Program::new(&argv[0]))
             .args(&argv[1..])
             .stdin(Stdio::null())
             .output()
@@ -1498,7 +1514,7 @@ pub fn dotnet_major() -> i64 {
         return 0;
     };
     for args in [["--list-runtimes"], ["--info"], ["--version"]] {
-        let Ok(output) = Program::new(&dotnet)
+        let Ok(output) = no_window(Program::new(&dotnet))
             .args(args)
             .stdin(Stdio::null())
             .output()
@@ -1717,7 +1733,7 @@ pub fn run_child(
     cancel: Option<&dyn Fn() -> bool>,
     report: Option<&mut dyn FnMut(i64)>,
 ) -> Result<(Vec<String>, i32, i64, bool, bool), String> {
-    let mut command = Program::new(&argv[0]);
+    let mut command = no_window(Program::new(&argv[0]));
     command
         .args(&argv[1..])
         .stdin(Stdio::null())
@@ -2193,7 +2209,7 @@ pub fn extract_archive(archive: &Path, dest: &Path) -> Result<(), String> {
             dest.to_string_lossy().into_owned(),
         ]
     };
-    let output = Program::new(&argv[0])
+    let output = no_window(Program::new(&argv[0]))
         .args(&argv[1..])
         .stdin(Stdio::null())
         .output()
@@ -2462,7 +2478,7 @@ pub fn steamcmd_installed(root: &str) -> bool {
 }
 
 fn run_quiet(argv: &[String], timeout_secs: u64) -> Result<(i32, String), String> {
-    let mut child = Program::new(&argv[0])
+    let mut child = no_window(Program::new(&argv[0]))
         .args(&argv[1..])
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -2601,7 +2617,7 @@ fn platform_string() -> String {
     };
     let release = if windows {
         let mut value = String::new();
-        if let Ok(output) = Program::new("cmd")
+        if let Ok(output) = no_window(Program::new("cmd"))
             .args(["/C", "ver"])
             .stdin(Stdio::null())
             .output()
@@ -2685,7 +2701,7 @@ fn python_string() -> String {
     } else {
         exe
     };
-    if let Ok(output) = Program::new(&exe)
+    if let Ok(output) = no_window(Program::new(&exe))
         .args([
             "-c",
             "import platform, sys; print(f'{platform.python_version()} at {sys.executable}')",
@@ -2699,7 +2715,7 @@ fn python_string() -> String {
             return text;
         }
     }
-    let Ok(output) = Program::new(&exe)
+    let Ok(output) = no_window(Program::new(&exe))
         .arg("--version")
         .stdin(Stdio::null())
         .output()

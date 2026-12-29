@@ -16,6 +16,22 @@ use std::process::Command; // SPAWNS: onlinefix.py:361 probes and runs the exter
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
+/// Starts a child with no console window on Windows, so a GUI run does not
+/// open a command prompt for every helper it starts.
+fn no_window(command: Command) -> Command {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let mut command = command;
+        command.creation_flags(0x0800_0000);
+        command
+    }
+    #[cfg(not(windows))]
+    {
+        command
+    }
+}
+
 const BASE: &str = "https://online-fix.me";
 pub const ARCHIVE_PASSWORD: &str = "online-fix.me";
 const MARKER: &str = ".onlinefix_applied";
@@ -1491,7 +1507,7 @@ pub fn extract(archive: &Path, dest: &Path) -> Result<String, String> {
             format!("{dest_text}{}", std::path::MAIN_SEPARATOR),
         ]
     };
-    let done = Command::new(&argv[0]) // SPAWNS: onlinefix.py:361 runs the external 7z/unrar extractor
+    let done = no_window(Command::new(&argv[0])) // SPAWNS: onlinefix.py:361 runs the external 7z/unrar extractor
         .args(&argv[1..])
         .output()
         .map_err(|error| format!("OSError: {error}"))?;
