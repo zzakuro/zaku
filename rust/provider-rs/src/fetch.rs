@@ -259,6 +259,18 @@ fn unavailable(url: &str, reason: &str) -> String {
     format!("provider.ProviderUnavailable: {url} -> {reason}")
 }
 
+fn log_warn(message: &str) {
+    eprintln!("  !! {message}");
+}
+
+/// Python `_snippet`: the first 160 characters of an error body, one line.
+fn http_snippet(body: &[u8]) -> String {
+    let text = String::from_utf8_lossy(body);
+    let trimmed = text.trim();
+    let cut: String = trimmed.chars().take(160).collect();
+    cut.replace('\n', " ")
+}
+
 /// Port of `Ryuu` (`provider.py:366`): `X-Auth-Key`, lua or zip, optional branch.
 #[derive(Clone, Debug, Default)]
 pub struct Ryuu {
@@ -313,9 +325,15 @@ impl Ryuu {
             url.push_str(&query.join("&"));
         }
 
-        let (status, body) = request(&url, &self.headers(), TIMEOUT, http)
-            .map_err(|reason| unavailable(&url, &reason))?;
+        let (status, body) = match request(&url, &self.headers(), TIMEOUT, http) {
+            Ok(pair) => pair,
+            Err(reason) => {
+                log_warn(&format!("{url} -> {reason}"));
+                return Err(unavailable(&url, &reason));
+            }
+        };
         if status != 200 {
+            log_warn(&format!("{url} -> HTTP {status} {}", http_snippet(&body)));
             return Ok(None);
         }
 
@@ -387,9 +405,15 @@ impl Hubcap {
             return Ok(None);
         }
         let url = format!("{HUBCAP_BASE}/manifest/{appid}");
-        let (status, body) = request(&url, &self.headers(), HUBCAP_TIMEOUT, http)
-            .map_err(|reason| unavailable(&url, &reason))?;
+        let (status, body) = match request(&url, &self.headers(), HUBCAP_TIMEOUT, http) {
+            Ok(pair) => pair,
+            Err(reason) => {
+                log_warn(&format!("{url} -> {reason}"));
+                return Err(unavailable(&url, &reason));
+            }
+        };
         if status != 200 {
+            log_warn(&format!("{url} -> HTTP {status} {}", http_snippet(&body)));
             return Ok(None);
         }
         if looks_like_html(&body) {
