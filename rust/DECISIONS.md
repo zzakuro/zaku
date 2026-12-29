@@ -373,6 +373,12 @@ Context: the ledger cannot prove this family complete (`error-path`: partial, 51
 Decision: attested by a person, because the 3 unscanned sites are in buildinfo_check.py (waived with ADR-017); error paths in scope live in gated Rust units whose gates check coverage and error paths
 Consequences: `app lift` accepts the family as it is listed today; the attestation stops holding as soon as the ledger of the family changes, and a new one is then needed
 
+## ADR-056: Fetch core adapter lives in the app crate
+Status: accepted (2026-12-28)
+Context: `fetch-rs` has the orchestration (`run`, `run_one`, `run_raw`) but no `FetchHost` implementation; the app owns provider, planner, keys, entitlement, downloader and record wiring.
+Decision: implement `FetchHost` in `rust/app/src/engine.rs` (glue in `engine/glue.rs`) and keep `fetch-rs` free of path dependencies; small `fetch-rs` helpers may grow (`PlanView.source/os/branch/notes`, full `DepotInfo`, `package_to_dict`/`plan_to_dict`, `set_quiet`).
+Consequences: `get`, `getraw`, `plan` and `auto` run natively; `auto` runs its `fix`/`fixapply` steps as a child of the same binary so exit codes stay readable.
+
 ## ADR-055: Run held-out off for archive-rs
 Status: accepted (2026-12-26)
 Context: `archive.py` recorded and generated cases create archive outputs and staging folders inside `rust/archive-rs/fixtures` (`game [ZAKURO].7z`, `stage_game`, `notes.txt`). Fresh held-out inputs that choose those names collide with files the earlier half of the same run left, so a held-out run fails at random even after `fixtures/make_fixtures.py` resets the fixture (witnessed: one gate run failed held-out, the next passed with the same reset). The recorded 95 cases are deterministic after the fixture reset. This is the filesystem-state problem of ADR-002 and ADR-021.

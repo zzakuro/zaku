@@ -19,8 +19,12 @@ and `rust-anything obligations . --check --json` on 2026-12-27.
 
 - **`app lift` is done. `rust/app` is a pure Rust app.** The Python fallback path and the
   generated wrapper files are removed. The original Python tree is untouched.
-- **35 of 35 CLI commands answer in Rust.** `tui` is a refusal stub. Replay of all CLI cases:
-  **90/90 at 0.0% fallback**.
+- **35 of 35 CLI commands answer in Rust.** `tui` is ported (commit `de41bfb`); `--textual`
+  is refused with exit 2. Replay of all CLI cases: **90/90 at 0.0% fallback**.
+- **Fetch core** (`rust/app/src/engine.rs`, `engine/glue.rs`): `struct Host` implements
+  `fetch_rs::port::FetchHost`, so `get`, `getraw`, `plan` and `auto` run through
+  `fetch-rs::port::{run, run_raw, run_one}` with the planner, keys, provider, entitlement,
+  DepotDownloader, record and library crates wired in.
 - **`rust/app` tests:** `cargo test --offline --test app_cases` passes all 90 trycmd cases.
   `cargo fmt --check` and `cargo clippy --offline --all-targets -- -D warnings` are clean.
   `tests/` also holds `exe_smoke.rs`, `http_replay.rs` and `web_routes.rs`.

@@ -1,5 +1,20 @@
 # Next steps for the zaku Rust port (3-agent split)
 
+State as of 2026-12-28 (measured with `cargo test --offline` in `rust/app`):
+
+- Fetch core is wired: `zaku get`, `getraw`, `plan` and `auto` call
+  `fetch-rs::port` through the `FetchHost` adapter in `rust/app/src/engine.rs`
+  (`engine/glue.rs` holds the planner, keys, listing, record and library
+  glue). `plan --json` and the dry-run JSON events match Python's `to_dict`
+  shapes.
+- `zaku tui` is ported (commit `de41bfb`); `--textual` is refused with exit 2.
+- `rust/app`: fmt, clippy `-D warnings`, `cargo test --offline` pass; the
+  90/90 CLI replay (`app_cases`) is green; `plan-rs` and `fetch-rs` tests pass.
+- Not yet done: live download check of `get` against real services, the web
+  Download action from one free app, and re-gating the lifted crates.
+
+The 2026-12-27 figures below are kept for reference.
+
 State as of 2026-12-27 (measured with `rust-anything map .`, `rust-anything obligations
 . --check --json`, `rust-anything app replay . --build rust/app/target/debug/zaku.exe`):
 

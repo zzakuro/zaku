@@ -14,7 +14,7 @@ pub use common::{
     out_text,
 };
 pub use config::config_file;
-mod common;
+pub mod common;
 mod config;
 mod crackzip;
 mod csrin;

@@ -38,8 +38,17 @@ pub fn rule(quiet: bool, title: &str) {
     }
 }
 
+static BANNER_DONE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// The `zaku <version> -- <elapsed>` line `main()` prints before every command.
+/// Printed once per process; a child started by `auto` suppresses it.
 pub fn banner(quiet: bool) {
+    if std::env::var_os("ZAKU_INTERNAL_BANNER_DONE").is_some() {
+        return;
+    }
+    if BANNER_DONE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        return;
+    }
     note(quiet, "zaku 0.1.0 -- 0s");
 }
 

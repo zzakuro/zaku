@@ -604,7 +604,17 @@ fn py_repr_str(text: &str) -> String {
     out
 }
 
+static QUIET: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Python `log.set_quiet`: notes and rules off, warnings stay.
+pub fn set_quiet(quiet: bool) {
+    QUIET.store(quiet, std::sync::atomic::Ordering::SeqCst);
+}
+
 fn log_note(message: &str) {
+    if QUIET.load(std::sync::atomic::Ordering::SeqCst) {
+        return;
+    }
     eprintln!("  .. {message}");
 }
 
@@ -613,6 +623,9 @@ fn log_warn(message: &str) {
 }
 
 fn log_rule(title: &str) {
+    if QUIET.load(std::sync::atomic::Ordering::SeqCst) {
+        return;
+    }
     let dashes = 58usize.saturating_sub(title.chars().count());
     eprintln!("  .. -- {title} {}", "-".repeat(dashes));
 }
@@ -1187,7 +1200,9 @@ pub struct PackageInfo {
     pub source: String,
     pub lua: Option<PathBuf>,
     pub manifests: BTreeMap<i64, PathBuf>,
+    pub depot_manifests: BTreeMap<i64, i64>,
     pub keys_file: Option<PathBuf>,
+    pub notes: Vec<String>,
     pub warnings: Vec<String>,
     pub workdir: Option<PathBuf>,
 }
@@ -1207,10 +1222,24 @@ pub struct DepotInfo {
     pub depot_id: i64,
     pub manifest_id: i64,
     pub role: String,
-    pub skipped: bool,
-    pub skipped_reason: String,
+    pub os_match: bool,
+    pub os_evidence: String,
+    pub reason: String,
+    pub superseded: bool,
+    pub key_origin: String,
+    pub key_state: String,
     pub sidecar: Option<PathBuf>,
     pub size_on_disk: i64,
+    pub filenames_encrypted: bool,
+    pub skipped: bool,
+    pub skipped_reason: String,
+}
+
+impl DepotInfo {
+    /// `DepotPlan.fetchable`.
+    pub fn fetchable(&self) -> bool {
+        !self.skipped && self.manifest_id > 0
+    }
 }
 
 /// The plan fields the fetch orchestration reads.
@@ -1218,12 +1247,93 @@ pub struct DepotInfo {
 pub struct PlanView {
     pub appid: i64,
     pub name: String,
+    pub source: String,
     pub installdir: String,
+    pub os_target: String,
+    pub branch: String,
     pub total_size: i64,
     pub depots: Vec<DepotInfo>,
     pub fetchable: Vec<i64>,
     pub blocked: Vec<i64>,
     pub suspect: Vec<i64>,
+    /// Per-depot tokens the lua carries; handed to the downloader as `-apptoken`.
+    pub tokens: BTreeMap<i64, String>,
+    pub notes: Vec<String>,
+}
+
+/// `Package.to_dict` for the emit payload.
+pub fn package_to_dict(package: &PackageInfo) -> Value {
+    let path_text = |p: &Option<PathBuf>| -> String {
+        p.as_ref()
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_default()
+    };
+    let manifests: Map<String, Value> = package
+        .manifests
+        .iter()
+        .map(|(d, p)| (d.to_string(), Value::String(p.to_string_lossy().into_owned())))
+        .collect();
+    let depot_manifests: Map<String, Value> = package
+        .depot_manifests
+        .iter()
+        .map(|(d, m)| (d.to_string(), json!(m)))
+        .collect();
+    json!({
+        "appid": package.appid,
+        "name": package.name,
+        "source": package.source,
+        "lua": path_text(&package.lua),
+        "manifests": manifests,
+        "depot_manifests": depot_manifests,
+        "keys_file": path_text(&package.keys_file),
+        "notes": package.notes,
+        "warnings": package.warnings,
+    })
+}
+
+/// `DepotPlan.to_dict`.
+fn depot_to_dict(row: &DepotInfo) -> Value {
+    json!({
+        "depot": row.depot_id,
+        "manifest": row.manifest_id,
+        "role": row.role,
+        "os_match": row.os_match,
+        "os_evidence": row.os_evidence,
+        "reason": row.reason,
+        "superseded": row.superseded,
+        "key_origin": row.key_origin,
+        "key_state": row.key_state,
+        "size_on_disk": row.size_on_disk,
+        "filenames_encrypted": row.filenames_encrypted,
+        "skipped": row.skipped,
+        "skipped_reason": row.skipped_reason,
+        "sidecar": row.sidecar.as_ref().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default(),
+        "fetchable": row.fetchable(),
+    })
+}
+
+/// `Plan.to_dict` for `plan --json` and the dry-run emit payload.
+pub fn plan_to_dict(plan: &PlanView) -> Value {
+    let tokens: Map<String, Value> = plan
+        .tokens
+        .iter()
+        .map(|(d, t)| (d.to_string(), Value::String(t.clone())))
+        .collect();
+    json!({
+        "appid": plan.appid,
+        "name": plan.name,
+        "source": plan.source,
+        "installdir": plan.installdir,
+        "os": plan.os_target,
+        "branch": plan.branch,
+        "depots": plan.depots.iter().map(depot_to_dict).collect::<Vec<_>>(),
+        "fetchable": plan.fetchable,
+        "blocked": plan.blocked,
+        "suspect": plan.suspect,
+        "total_size": plan.total_size,
+        "tokens": tokens,
+        "notes": plan.notes,
+    })
 }
 
 /// Key resolution as the orchestration needs it.
@@ -1258,6 +1368,7 @@ pub struct DepotRequest {
     pub key_hex: String,
     pub options: Options,
     pub out_root: PathBuf,
+    pub token: String,
 }
 
 /// What DepotDownloaderMod reported for one depot.
@@ -2087,6 +2198,7 @@ fn run_depot_with_retries(
             key_hex: key_hex.to_string(),
             options: options.clone(),
             out_root: out_root.to_path_buf(),
+            token: plan.tokens.get(&row.depot_id).cloned().unwrap_or_default(),
         };
         report = host.run_depot(&request);
         report.attempts = round as i64;
@@ -2234,19 +2346,8 @@ pub fn run_one(
             emit,
             json!({
                 "kind": "plan",
-                "package": {
-                    "appid": package.appid,
-                    "name": package.name,
-                    "source": package.source,
-                    "manifests": package.manifests.iter().map(|(d, p)| (d.to_string(), Value::String(p.to_string_lossy().into_owned()))).collect::<Map<String, Value>>(),
-                },
-                "plan": {
-                    "appid": plan.appid,
-                    "name": plan.name,
-                    "installdir": plan.installdir,
-                    "total_size": plan.total_size,
-                    "depots": plan.depots.iter().map(|d| json!({"depot": d.depot_id, "manifest": d.manifest_id, "role": d.role, "skipped": d.skipped})).collect::<Vec<_>>(),
-                },
+                "package": package_to_dict(&package),
+                "plan": plan_to_dict(&plan),
                 "outcome": outcome.to_dict(),
             }),
         );
@@ -2588,17 +2689,8 @@ pub fn run_one(
         emit,
         json!({
             "kind": "result",
-            "package": {
-                "appid": package.appid,
-                "name": package.name,
-                "source": package.source,
-            },
-            "plan": {
-                "appid": plan.appid,
-                "name": plan.name,
-                "installdir": plan.installdir,
-                "total_size": plan.total_size,
-            },
+            "package": package_to_dict(&package),
+            "plan": plan_to_dict(&plan),
             "outcome": outcome.to_dict(),
         }),
     );

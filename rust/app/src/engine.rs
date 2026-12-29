@@ -1,15 +1,25 @@
 //! The `FetchHost` adapter: connects `fetch-rs` orchestration to the ports in
-//! the other crates. `getraw` runs through `run_depot` today; the package,
-//! planner and key steps are wired as the provider, planner and keys ports land.
+//! the other crates. `engine/glue.rs` holds the pure helpers; this file holds
+//! the host state and the I/O the trait methods do.
+
+pub mod glue;
 
 use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
 use fetch_rs::port::{
     Census, DepotReport, DepotRequest, FetchHost, KeyView, Options, Outcome, PackageInfo, PlanView,
 };
 use serde_json::{Value, json};
+use steamcmd_rs::port::{AppInfoOptions, Credentials, SteamCmdError};
+
+static ENGINE_QUIET: AtomicBool = AtomicBool::new(false);
+
+fn steamcmd_log(message: &str) {
+    crate::units::common::note(ENGINE_QUIET.load(Ordering::SeqCst), message);
+}
 
 /// The `Depot` shape `depotdownloader.download_depot` reads off its argument.
 fn depot_value(depot_id: i64, manifest_id: i64, role: &str) -> Value {
@@ -83,9 +93,27 @@ fn int_of(value: &Value) -> i64 {
     }
 }
 
+/// `_fetch_package`: a path-like provider spec is a local package; a name is a
+/// provider from `provider.get`.
+fn local_spec(spec: &str) -> bool {
+    spec.starts_with(['.', '/', '~'])
+        || spec.starts_with("C:")
+        || spec.ends_with(".zip")
+        || spec.ends_with(".lua")
+        || spec.ends_with(".manifest")
+}
+
 pub struct Host {
     /// Depots whose last attempt stalled; the next attempt forces `-validate`.
     stuck: HashSet<i64>,
+    quiet: bool,
+    steamcmd: String,
+    steam_home: String,
+    creds: Credentials,
+    /// The parsed lua of the package last fetched, for the key step in `run_one`.
+    parsed: Option<Value>,
+    /// Sidecars, notes and parsed lua the planner reads.
+    inputs: glue::PlanInputs,
 }
 
 impl Default for Host {
@@ -98,46 +126,187 @@ impl Host {
     pub fn new() -> Self {
         Self {
             stuck: HashSet::new(),
+            quiet: false,
+            steamcmd: String::new(),
+            steam_home: String::new(),
+            creds: Credentials::anonymous_credentials(),
+            parsed: None,
+            inputs: glue::PlanInputs::default(),
         }
+    }
+
+    /// The per-command settings the host needs beyond `fetch.Options`:
+    /// `--quiet`, `--steamcmd`, `--steam-home`, `--username`, `--password`.
+    pub fn with_cli(
+        mut self,
+        quiet: bool,
+        steamcmd: &str,
+        steam_home: &str,
+        username: &str,
+        password: &str,
+    ) -> Self {
+        self.quiet = quiet;
+        self.steamcmd = steamcmd.trim().to_string();
+        self.steam_home = steam_home.trim().to_string();
+        ENGINE_QUIET.store(quiet, Ordering::SeqCst);
+        steamcmd_rs::port::set_logger(steamcmd_log);
+        if username.trim().is_empty() {
+            self.creds = Credentials::read("", "", "");
+        } else {
+            self.creds = Credentials::read(username.trim(), password, "");
+        }
+        self
     }
 }
 
 impl FetchHost for Host {
-    fn fetch_package(&mut self, _appid: i64, _options: &Options) -> Result<PackageInfo, String> {
-        Err("package staging is not wired into this build yet".to_string())
+    fn fetch_package(&mut self, appid: i64, options: &Options) -> Result<PackageInfo, String> {
+        let raw_spec = options.provider.clone();
+        let spec = raw_spec.trim().to_string();
+        let mut package = if local_spec(&raw_spec) {
+            let source = crate::units::common::expand_user(&spec);
+            match provider_rs::fetch::Local::new(&spec).fetch(appid, None)? {
+                Some(package) => package,
+                None => {
+                    if !Path::new(&source).exists() {
+                        crate::units::common::warn(&format!("{source} does not exist"));
+                    }
+                    let message = format!(
+                        "{spec} holds nothing usable for app {appid}. It needs a <appid>.lua, or a <depot>_<manifest>.manifest named for a build of this app. `zaku describe <path>` reads either one without downloading anything, and says which app it thinks it is."
+                    );
+                    crate::units::common::error(&format!("app {appid}: {message}"));
+                    return Err(message);
+                }
+            }
+        } else {
+            let instance = provider_rs::port::get(if spec.is_empty() {
+                None
+            } else {
+                Some(spec.clone())
+            })?;
+            let label = match &instance {
+                provider_rs::port::ProviderInstance::Ryuu { .. } => "ryuu",
+                provider_rs::port::ProviderInstance::Hubcap { .. } => "hubcap",
+                provider_rs::port::ProviderInstance::Local => "local",
+            };
+            match provider_rs::fetch::fetch(&spec, appid, &options.branch, None)? {
+                Some(package) => package,
+                None => {
+                    if label == "local" {
+                        let source = crate::units::common::expand_user(&appid.to_string());
+                        if !Path::new(&source).exists() {
+                            crate::units::common::warn(&format!("{source} does not exist"));
+                        }
+                    }
+                    let message = format!(
+                        "{label} did not return a package for {appid}. A local directory works too: --provider ./path/to/package"
+                    );
+                    crate::units::common::error(&format!("app {appid}: {message}"));
+                    return Err(message);
+                }
+            }
+        };
+        let sidecars = package.depot_manifests();
+        let package_manifests = sidecars.clone();
+        let package_notes = package.notes.clone();
+        let parsed = match &package.lua {
+            Some(path) => luatools_rs::port::read_lua(
+                Value::String(path.to_string_lossy().into_owned()),
+                appid,
+            )?,
+            None => luatools_rs::port::parse_lua(String::new(), Some(String::new()), appid)?,
+        };
+        self.parsed = Some(parsed.clone());
+        self.inputs = glue::PlanInputs {
+            parsed,
+            sidecars,
+            notes: package.notes.clone(),
+        };
+        Ok(PackageInfo {
+            appid: package.appid,
+            name: package.name,
+            source: package.source,
+            lua: package.lua,
+            manifests: package.manifests,
+            depot_manifests: package_manifests,
+            keys_file: package.keys_file,
+            notes: package_notes,
+            warnings: package.warnings,
+            workdir: package.workdir,
+        })
     }
 
-    fn app_info(&mut self, _appid: i64) -> Result<Option<Value>, String> {
-        Err("app info is not wired into this build yet".to_string())
+    fn app_info(&mut self, appid: i64) -> Result<Option<Value>, String> {
+        let home = if self.steam_home.is_empty() {
+            crate::units::common::norm_path(&steamcmd_rs::port::install_dir().to_string_lossy())
+        } else {
+            self.steam_home.clone()
+        };
+        let exe = if self.steamcmd.is_empty() {
+            None
+        } else {
+            Some(std::path::PathBuf::from(crate::units::common::expand_user(
+                &self.steamcmd,
+            )))
+        };
+        let options = AppInfoOptions {
+            creds: Some(&self.creds),
+            exe: exe.as_deref(),
+            home: &home,
+            runner: None,
+        };
+        match steamcmd_rs::port::app_info_print(appid, options) {
+            Ok(info) => Ok(Some(info)),
+            Err(SteamCmdError::Missing(message)) => Err(message),
+            Err(other) => Err(other.message().to_string()),
+        }
     }
 
     fn build_plan(
         &mut self,
-        _package: &PackageInfo,
-        _options: &Options,
-        _app_info: Option<&Value>,
+        package: &PackageInfo,
+        options: &Options,
+        app_info: Option<&Value>,
     ) -> Result<PlanView, String> {
-        Err("the planner is not wired into this build yet".to_string())
+        let plan = glue::build_plan(package, options, app_info, &self.inputs, self.quiet)?;
+        Ok(glue::plan_view(&plan))
     }
 
     fn ensure_entitlement(
         &mut self,
-        _package: &PackageInfo,
-        _options: &Options,
+        package: &PackageInfo,
+        options: &Options,
     ) -> Result<String, String> {
-        Err("entitlement is not wired into this build yet".to_string())
+        Ok(glue::ensure_entitlement(package, options))
     }
 
     fn resolve_keys(
         &mut self,
-        _package: &PackageInfo,
-        _plan: &PlanView,
-        _options: &Options,
+        package: &PackageInfo,
+        plan: &PlanView,
+        options: &Options,
     ) -> Result<KeyView, String> {
-        Ok(KeyView::default())
+        let wanted: Vec<i64> = plan.depots.iter().map(|d| d.depot_id).collect();
+        let keys = glue::resolve_raw_for_host(package, options, self.parsed.as_ref(), wanted);
+        Ok(glue::key_view(&keys, options))
     }
 
-    fn attach_flag_key(&mut self, _keys: &mut KeyView, _options: &Options, _plan: &PlanView) {}
+    fn attach_flag_key(&mut self, keys: &mut KeyView, options: &Options, plan: &PlanView) {
+        let mut result = glue::KeyResult {
+            keys: keys.keys.clone(),
+            origins: keys.origins.clone(),
+            states: keys
+                .keys
+                .keys()
+                .map(|depot| (*depot, "ok".to_string()))
+                .collect(),
+            config_vdf_error: String::new(),
+            missing: Vec::new(),
+        };
+        glue::attach_flag_key(&mut result, &options.depotkey, &plan.fetchable, self.quiet);
+        keys.keys = result.keys;
+        keys.origins = result.origins;
+    }
 
     /// Port of `_attempt_depot` (`fetch.py:1399`) and `_run_depot` retries sit
     /// in `fetch-rs`; this does one depot through DepotDownloaderMod, then
@@ -172,6 +341,13 @@ impl FetchHost for Host {
             .join(".zaku")
             .join("logs")
             .join(format!("dd-{}.log", req.depot_id));
+        let mut extra = opts.extra.clone();
+        if !opts.username.is_empty() {
+            extra.push("-username".to_string());
+            extra.push(opts.username.clone());
+            extra.push("-password".to_string());
+            extra.push(opts.password.clone());
+        }
         let dl_opts = depotdownloader_rs::port::DownloadOptions {
             branch: String::new(),
             exe,
@@ -183,8 +359,8 @@ impl FetchHost for Host {
             estimate: 0,
             manifest_files: None,
             keys_file: req.keys_file.clone(),
-            app_token: String::new(),
-            extra: opts.extra.clone(),
+            app_token: req.token.clone(),
+            extra,
         };
 
         let result = depotdownloader_rs::port::download_depot(
@@ -349,25 +525,23 @@ impl FetchHost for Host {
 
     fn write_record(
         &mut self,
-        _appid: i64,
-        _outcome: &Outcome,
-        _plan: &PlanView,
-        _keys: &KeyView,
-        _options: &Options,
-        _fetched: &BTreeMap<i64, DepotReport>,
+        appid: i64,
+        outcome: &Outcome,
+        plan: &PlanView,
+        keys: &KeyView,
+        options: &Options,
+        fetched: &BTreeMap<i64, DepotReport>,
     ) {
-        eprintln!(
-            "  !! the build record was not written: the fetch core does not write records yet"
-        );
+        glue::write_record(appid, outcome, plan, keys, options, fetched, self.quiet);
     }
 
     fn write_library_entry(
         &mut self,
-        _plan: &PlanView,
-        _target: &Path,
-        _options: &Options,
+        plan: &PlanView,
+        target: &Path,
+        options: &Options,
     ) -> Result<String, String> {
-        Err("the Steam library entry is not wired into this build yet".to_string())
+        glue::write_library_entry(plan, target, options)
     }
 
     fn probe_depotdownloader(&mut self) -> Vec<String> {
