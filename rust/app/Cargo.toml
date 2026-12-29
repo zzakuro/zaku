@@ -46,6 +46,9 @@ checkpoint-rs = { path = "../checkpoint-rs", default-features = false }
 rune-rs = { path = "../rune-rs", default-features = false }
 provider-rs = { path = "../provider-rs", default-features = false }
 crackzip-rs = { path = "../crackzip-rs", default-features = false }
+vdf-rs = { path = "../vdf-rs", default-features = false }
+depotkeys-rs = { path = "../depotkeys-rs", default-features = false }
+zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
 autopatch-rs = { path = "../autopatch-rs", default-features = false }
 appinfo-rs = { path = "../appinfo-rs", default-features = false }
 steamapi-rs = { path = "../steamapi-rs", default-features = false }

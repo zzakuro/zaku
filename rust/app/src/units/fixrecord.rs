@@ -269,7 +269,7 @@ fn now_secs() -> f64 {
         .unwrap_or(0.0)
 }
 
-fn lua_token() -> String {
+pub(super) fn lua_token() -> String {
     let from_env = env_str(ENV_TOKEN).trim().to_string();
     if !from_env.is_empty() {
         return from_env;

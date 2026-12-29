@@ -1731,6 +1731,16 @@ pub fn run_child(
     })?;
     let stdout = child.stdout.take();
     let stderr = child.stderr.take();
+    let stderr_reader = stderr.map(|err| {
+        std::thread::spawn(move || {
+            let mut text = String::new();
+            let mut reader = BufReader::new(err);
+            let _ = reader.read_to_string(&mut text);
+            text.lines()
+                .map(|line| line.trim_end().to_string())
+                .collect::<Vec<String>>()
+        })
+    });
     if let Some(probe) = cancel
         && probe()
     {
@@ -1780,15 +1790,9 @@ pub fn run_child(
             }
         }
     }
-    let mut stderr_lines: Vec<String> = Vec::new();
-    if let Some(err) = stderr {
-        let mut text = String::new();
-        let mut reader = BufReader::new(err);
-        let _ = reader.read_to_string(&mut text);
-        for line in text.lines() {
-            stderr_lines.push(line.trim_end().to_string());
-        }
-    }
+    let stderr_lines: Vec<String> = stderr_reader
+        .and_then(|handle| handle.join().ok())
+        .unwrap_or_default();
     if !stderr_lines.is_empty() {
         lines.extend(stderr_lines);
         if let Ok(mut at) = last_activity.lock() {
